@@ -53,7 +53,7 @@ technology as the default and installs every update automatically (like Windows 
 | Desktop tools | nwg-menu (start menu), Waybar (taskbar, tray), mako, lxqt-policykit, nm-applet, blueman, pavucontrol, wdisplays (+ saved layout via `wlr-randr`), grim/slurp, swaylock/swayidle, pcmanfm-qt, foot, Papirus icons | Light, Wayland-native. |
 | Boot | Live ISO: BIOS/MBR (syslinux), UEFI x64 and IA32 (systemd-boot). No Secure Boot on the live ISO. Boot entries find the medium by label (`archisolabel=GORSTAKOS`), not UUID. | archiso defaults. A Microsoft-signed shim isn't shipped by Arch/CachyOS for live media. Ventoy only exposes the label, so the default UUID search failed there. |
 | SSH | `sshd` (enabled by releng) is disabled | A desktop shouldn't listen on the network by default. |
-| Publishing | GitHub `Gorstaks/GorstaksOS`; ISOs as GitHub Releases (not committed; `out/` is gitignored), split into 1900 MiB parts (`.iso.001`, `.iso.002`) plus a `.sha256` of the whole ISO | GitHub release files are limited to 2 GiB. |
+| Publishing | GitHub `Gorstaks/GorstakOS`; ISOs as GitHub Releases (not committed; `out/` is gitignored), split into 1900 MiB parts (`.iso.001`, `.iso.002`) plus a `.sha256` of the whole ISO | GitHub release files are limited to 2 GiB. |
 
 ## Repo layout
 - `build.ps1`: starts the Docker container and runs `build.sh`.

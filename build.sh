@@ -78,7 +78,7 @@ grep -rl 'archisobasedir=%INSTALL_DIR%' "$PROFILE/syslinux" "$PROFILE/grub" "$PR
 sed -i \
   -e 's|^iso_name=.*|iso_name="gorstakos"|' \
   -e 's|^iso_label=.*|iso_label="GORSTAKOS"|' \
-  -e 's|^iso_publisher=.*|iso_publisher="Gorstaks <https://github.com/Gorstaks/GorstaksOS>"|' \
+  -e 's|^iso_publisher=.*|iso_publisher="Gorstaks <https://github.com/Gorstaks/GorstakOS>"|' \
   -e 's|^iso_application=.*|iso_application="GorstakOS Live/Install Medium"|' \
   "$PROFILE/profiledef.sh"
 grep -rl "Arch Linux" "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" 2>/dev/null \

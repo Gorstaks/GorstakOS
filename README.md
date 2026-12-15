@@ -60,7 +60,7 @@ install whatever you want from **Add/Remove Software**.
 | Secure Boot | No (turn it off to boot the ISO) |
 
 ## Download and try
-Get the ISO (about 2.7 GB) from [Releases](https://github.com/Gorstaks/GorstaksOS/releases). GitHub limits release
+Get the ISO (about 2.7 GB) from [Releases](https://github.com/Gorstaks/GorstakOS/releases). GitHub limits release
 files to 2 GiB, so the ISO comes in parts (`.iso.001`, `.iso.002`). Download all parts and the `.sha256` file into
 one folder, then join them:
 
