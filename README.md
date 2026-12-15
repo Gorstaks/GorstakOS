@@ -7,8 +7,8 @@ they are released, and the system reboots on its own to apply them.
 It ships only Firefox, a software manager and the tools to configure the system. Everything else is your choice:
 install whatever you want from **Add/Remove Software**.
 
-> **Status: 0.0.1, early preview.** The live desktop boots in a VM. The installer (including installing next to
-> Windows) has not been tested yet, on VMs or real hardware. Back up your data before installing.
+> **Status: 0.0.1, early preview.** The live desktop boots in a VM and on real hardware. The installer has been
+> run next to Windows on one real PC; the other installer modes are untested. Back up your data before installing.
 
 ## What's in it
 
@@ -60,9 +60,18 @@ install whatever you want from **Add/Remove Software**.
 | Secure Boot | No (turn it off to boot the ISO) |
 
 ## Download and try
-Get the ISO (about 2.7 GB) from [Releases](https://github.com/Gorstaks/GorstaksOS/releases). Write it to a USB stick
-(e.g. with Rufus in DD mode, or `dd`) or boot it in a VM (VirtualBox, or Hyper-V Gen 2 with Secure Boot off).
-The live session logs in automatically as user `live`.
+Get the ISO (about 2.7 GB) from [Releases](https://github.com/Gorstaks/GorstaksOS/releases). GitHub limits release
+files to 2 GiB, so the ISO comes in parts (`.iso.001`, `.iso.002`). Download all parts and the `.sha256` file into
+one folder, then join them:
+
+- Windows (Command Prompt): `copy /b gorstakos-2026.12.15-x86_64.iso.001 + gorstakos-2026.12.15-x86_64.iso.002 gorstakos-2026.12.15-x86_64.iso`
+- Linux / macOS: `cat gorstakos-2026.12.15-x86_64.iso.0* > gorstakos-2026.12.15-x86_64.iso`
+
+Check that the result matches the `.sha256` file: `Get-FileHash gorstakos-2026.12.15-x86_64.iso` (PowerShell) or
+`sha256sum -c gorstakos-2026.12.15-x86_64.iso.sha256` (Linux). 7-Zip can also open `.iso.001` and join the parts.
+
+Write the ISO to a USB stick (Rufus in ISO or DD mode, `dd`, or copy it to a Ventoy stick) or boot it in a VM
+(VirtualBox, or Hyper-V Gen 2 with Secure Boot off). The live session logs in automatically as user `live`.
 
 The live ISO also contains Arch's rescue tools (disk recovery, network tools). The installer removes them from
 the installed system.
@@ -87,8 +96,13 @@ Windows keeps the hardware clock in local time and Linux in UTC, so Windows may 
 GorstakOS. Fix it once in Windows (admin terminal):
 `reg add "HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f`
 
-On first boot with internet, GorstakOS installs the CPU-optimized packages and the right GPU driver. This can take
-a while; reboot when it's done.
+On first boot with internet, GorstakOS installs the CPU-optimized packages and the right GPU driver in the
+background. It reinstalls every package and rebuilds the bcachefs driver, which can take a while.
+**Don't reboot or power off until it's finished:** an interrupted run can leave the main kernel unable to mount the
+system. Check from a terminal with `systemctl status gorstak-hwsetup` (finished when it shows `inactive (dead)`).
+If the PC doesn't boot after an interrupted run, pick **Advanced options > linux-cachyos-lts** in the boot menu.
+
+At the login screen, labwc starts by default. Press **F3** to pick another session (Openbox); the choice is remembered.
 
 ## Keyboard shortcuts
 | Keys | Action |

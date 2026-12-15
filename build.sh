@@ -37,7 +37,7 @@ add_repos /etc/pacman.conf
 
 echo "==> Installing archiso"
 pacman -Syu --noconfirm --needed --overwrite /etc/pacman.d/cachyos-mirrorlist \
-  archiso cachyos-keyring cachyos-mirrorlist imagemagick ttf-dejavu
+  archiso cachyos-keyring cachyos-mirrorlist imagemagick ttf-dejavu binutils
 # Trust every packager key shipped in the archlinux, cachyos and chaotic keyrings.
 pacman-key --populate
 
@@ -56,6 +56,18 @@ sort -u -o "$PROFILE/packages.x86_64" "$PROFILE/packages.x86_64"
 grep -rl 'vmlinuz-linux\|initramfs-linux' "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" \
   | xargs -r sed -i -e 's|vmlinuz-linux\b|vmlinuz-linux-cachyos|g' \
                     -e 's|initramfs-linux\.img|initramfs-linux-cachyos.img|g'
+
+# --- Find the boot medium by label, not UUID ----------------------------------
+# Ventoy maps the ISO to a device-mapper disk and only links it by label, so the
+# default UUID search (archisosearchuuid) never finds it. Label search works on
+# Ventoy, plain USB sticks (dd/Rufus), CD/DVD and VMs.
+grep -rl 'archisosearchuuid=%ARCHISO_UUID%' "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" \
+  | xargs -r sed -i 's|archisosearchuuid=%ARCHISO_UUID%|archisolabel=%ARCHISO_LABEL%|g'
+if grep -rq 'archisosearchuuid' "$PROFILE/syslinux" "$PROFILE/efiboot"; then
+  echo "==> ERROR: boot entries still use archisosearchuuid"; exit 1
+fi
+grep -rq 'archisolabel=%ARCHISO_LABEL%' "$PROFILE/syslinux" "$PROFILE/efiboot" \
+  || { echo "==> ERROR: archisolabel not set in boot entries"; exit 1; }
 
 # --- Kernel parameters: turn on AppArmor (built into linux-cachyos, off by default) ---
 LSM='lsm=landlock,lockdown,yama,integrity,apparmor,bpf'
@@ -157,6 +169,22 @@ file_permissions+=(
 )
 EOF
 
+# --- Installer fix: pin kpmcore to the version cachyos-calamares was built against ---
+# cachyos-calamares links libkpmcore.so.13, but Arch moved kpmcore to .so.14 (26.11+).
+# A local repo listed first makes pacman take kpmcore 26.08.3 (last .so.13 release,
+# Arch-signed) for the ISO. Added AFTER airootfs/etc/pacman.conf was copied, so the live
+# and installed systems don't see this repo. The installer removes Calamares (and with it
+# this kpmcore) from the installed system, so normal updates take over there.
+KPM_VER=26.08.3-1
+LOCALREPO=/tmp/gorstak-localrepo
+rm -rf "$LOCALREPO"; mkdir -p "$LOCALREPO"
+for f in "kpmcore-$KPM_VER-x86_64.pkg.tar.zst" "kpmcore-$KPM_VER-x86_64.pkg.tar.zst.sig"; do
+  curl -fsSL -o "$LOCALREPO/$f" "https://archive.archlinux.org/packages/k/kpmcore/$f"
+done
+repo-add -q "$LOCALREPO/gorstak-local.db.tar.gz" "$LOCALREPO/kpmcore-$KPM_VER-x86_64.pkg.tar.zst"
+sed -i "0,/^\[cachyos\]/s||[gorstak-local]\nSigLevel = Required DatabaseOptional\nServer = file://$LOCALREPO\n\n[cachyos]|" "$PROFILE/pacman.conf"
+grep -q '^\[gorstak-local\]' "$PROFILE/pacman.conf" || { echo "==> ERROR: local repo not added"; exit 1; }
+
 # --- Build ---------------------------------------------------------------------
 mkdir -p "$OUT"
 echo "==> Building ISO"
@@ -172,8 +200,18 @@ for d in "$WORKDIR"/x86_64/airootfs/usr/lib/modules/*/; do
     echo "==> ERROR: bcachefs driver was not built for kernel $(basename "$d")"; missing=1
   fi
 done
+# The installer must be able to load all of its libraries.
+AIR="$WORKDIR/x86_64/airootfs"
+for lib in $(readelf -d "$AIR"/usr/lib/libcalamares*.so* "$AIR"/usr/lib/calamares/modules/*/*.so 2>/dev/null \
+             | grep -o 'libkpmcore[^]]*' | sort -u); do
+  if [ -e "$AIR/usr/lib/$lib" ]; then
+    echo "==> Installer library OK: $lib"
+  else
+    echo "==> ERROR: installer needs $lib, which is not in the ISO"; missing=1
+  fi
+done
 if [ "$missing" = 1 ]; then
-  for f in "$OUT"/*.iso; do mv -f "$f" "$f.BROKEN-no-bcachefs"; done
+  for f in "$OUT"/*.iso; do mv -f "$f" "$f.BROKEN"; done
   exit 1
 fi
 echo "==> Done. ISO in $OUT"

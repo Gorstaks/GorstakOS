@@ -23,7 +23,7 @@ technology as the default and installs every update automatically (like Windows 
 |---|---|---|
 | Base | Arch Linux (`archiso`, `releng` profile + overlay) | Community-governed, rolling, closest to upstream. Fedora (IBM/Red Hat), Ubuntu (Canonical), openSUSE (SUSE) rejected for corporate ties. |
 | Desktop | labwc (Wayland) default, Openbox (X11) fallback session | Lowest overhead. X11 works better on very old GPUs. KDE/GNOME rejected as too heavy. |
-| Login | greetd + tuigreet (live ISO auto-logs into labwc as `live`) | Much lighter than SDDM/GDM. |
+| Login | greetd + tuigreet (live ISO auto-logs into labwc as `live`). tuigreet runs with `--cmd labwc --remember-session`. | Much lighter than SDDM/GDM. Without `--cmd`, logging in without picking a session (F3) started nothing and returned to the prompt, which looked like a rejected password. |
 | Filesystem | **bcachefs** root (default, user wants bleeding edge), separate ext4 `/boot` (2 GiB), ESP at `/boot/efi`. Btrfs/ext4/XFS selectable in the installer. | GRUB can't read bcachefs, so kernels live on ext4 `/boot`. Same layout is used for "Install alongside" Windows (Calamares applies `partitionLayout` there too). |
 | bcachefs driver | `bcachefs-dkms` (out-of-tree since 6.18) for `linux-cachyos` and `linux-cachyos-lts` | Risk: a failed DKMS build on a kernel update leaves root unmountable. Mitigations: `build.sh` fails if the driver is missing; `gorstak-reboot` retries `dkms autoinstall` and refuses to auto-reboot without the driver; LTS kernel as GRUB fallback entry. Snapshots: `gorstak-snapshot` (pacman PreTransaction hook) makes read-only `bcachefs subvolume snapshot`s in `/.snapshots`, keeps 10. Rollback is manual (copy files back); no boot-into-snapshot yet. |
 | Auto-update | systemd timer, `pacman -Syu --noconfirm` every 10 min | Always a full upgrade, never partial. Snapshot first (bcachefs: `gorstak-snapshot` hook; Btrfs: snap-pac). Not enabled on the live ISO. |
@@ -48,12 +48,12 @@ technology as the default and installs every update automatically (like Windows 
 | Chaotic-AUR risk | Its packages come from the AUR (human-reviewed diffs, but less vetting than Arch/CachyOS) | Only packages the user explicitly installs from it are affected. |
 | GPU drivers | Live ISO: Mesa (Intel/AMD) + nouveau/NVK (NVIDIA). Installed: `chwd --autoconfigure` | chwd picks nvidia-open (Turing+), nvidia-580xx (Maxwell/Pascal), nvidia-470xx (Kepler) or nouveau. Not on the live ISO because nvidia-utils blacklists nouveau, which would leave pre-Turing cards without a driver. |
 | Build | Privileged `archlinux` Docker container | Windows host; `archiso` needs Linux. |
-| Installer | `cachyos-calamares` with our own config, offline (copies the live image) | Config in `/usr/share/gorstak-installer`, copied over the CachyOS defaults at launch by `gorstak-installer` (avoids pacman file conflicts). GRUB on BIOS and UEFI, `os-prober` adds Windows. Root locked, user in `wheel`. |
+| Installer | `cachyos-calamares` with our own config, offline (copies the live image) | Config in `/usr/share/gorstak-installer`, copied over the CachyOS defaults at launch by `gorstak-installer` (avoids pacman file conflicts). GRUB on BIOS and UEFI, `os-prober` adds Windows. Root locked, user in `wheel`. `cachyos-calamares` links `libkpmcore.so.13`, so `build.sh` pins `kpmcore` 26.08.3 (from the Arch archive, via a build-time local repo) and fails the build if an installer library is missing. |
 | Default apps | Firefox only. Pamac (`pamac-aur`: repos, AUR, Flatpak) for everything else | User requirement. The releng rescue tools on the live ISO are removed from the installed system by `gorstak-install-target`. |
 | Desktop tools | nwg-menu (start menu), Waybar (taskbar, tray), mako, lxqt-policykit, nm-applet, blueman, pavucontrol, wdisplays (+ saved layout via `wlr-randr`), grim/slurp, swaylock/swayidle, pcmanfm-qt, foot, Papirus icons | Light, Wayland-native. |
-| Boot | Live ISO: BIOS/MBR (syslinux), UEFI x64 and IA32 (systemd-boot). No Secure Boot on the live ISO. | archiso defaults. A Microsoft-signed shim isn't shipped by Arch/CachyOS for live media. |
+| Boot | Live ISO: BIOS/MBR (syslinux), UEFI x64 and IA32 (systemd-boot). No Secure Boot on the live ISO. Boot entries find the medium by label (`archisolabel=GORSTAKOS`), not UUID. | archiso defaults. A Microsoft-signed shim isn't shipped by Arch/CachyOS for live media. Ventoy only exposes the label, so the default UUID search failed there. |
 | SSH | `sshd` (enabled by releng) is disabled | A desktop shouldn't listen on the network by default. |
-| Publishing | GitHub `Gorstaks/GorstaksOS`; ISOs as GitHub Releases (not committed; `out/` is gitignored) | |
+| Publishing | GitHub `Gorstaks/GorstaksOS`; ISOs as GitHub Releases (not committed; `out/` is gitignored), split into 1900 MiB parts (`.iso.001`, `.iso.002`) plus a `.sha256` of the whole ISO | GitHub release files are limited to 2 GiB. |
 
 ## Repo layout
 - `build.ps1`: starts the Docker container and runs `build.sh`.
@@ -84,8 +84,11 @@ technology as the default and installs every update automatically (like Windows 
 - [x] Calamares installer (erase disk, alongside Windows, manual, encryption), bcachefs default with DKMS driver
       check in `build.sh`, start menu, taskbar, tray applets, pamac, screenshots, display settings, lock screen, media keys.
 - [x] 0.0.1 ISO built (2.7 GB). bcachefs driver built for both kernels.
+- [x] Installer run next to Windows on real hardware (UEFI, bcachefs). Found and fixed: Ventoy boot (label search),
+      Calamares crash (kpmcore pin), login screen with no default session (tuigreet `--cmd labwc`).
+- [ ] Login fix verified on hardware with a rebuilt ISO.
 - [ ] Live desktop of this build verified in a VM (wallpaper, tray, start menu, pamac).
-- [ ] Installer tested in a VM: erase disk and alongside Windows, BIOS and UEFI, bcachefs and Btrfs.
+- [ ] Installer tested in a VM: erase disk, BIOS, Btrfs, encryption.
 
 ## Next steps
 1. Test the installer in VMs and fix what breaks.
@@ -97,6 +100,10 @@ technology as the default and installs every update automatically (like Windows 
 - Instant auto-updates will occasionally break a rolling distro. Snapshots are taken, but bcachefs rollback is manual for now.
 - Automatic firmware flashing can brick a board on power loss (user accepted the risk).
 - Build log shows a harmless keyring error in mkarchiso's "list installed packages" step (runs after packages are installed; the ISO initializes its own keyring at boot).
-- The installer has not been run yet. Expect fixes after the first VM tests.
+- Only "Install alongside" on UEFI has been run (on one PC). Expect fixes for the other modes.
+- `gorstak-hwsetup` (first boot) reinstalls every package and rebuilds bcachefs DKMS in the background while the user
+  logs in. A reboot or power-off during it left one test install unbootable on the main kernel. It also can't resume:
+  if interrupted after adding the `cachyos-v*` repos, the next boot skips the reinstall. Needs fixing (resume marker,
+  block shutdown while running, or run it from the installer).
 - bcachefs is out-of-tree (DKMS). A failed driver build after a kernel update would leave root unmountable on that kernel; `gorstak-reboot` won't auto-reboot in that case and the LTS kernel is the fallback.
 - Pamac and the 10-minute auto-update both use pacman's lock; one waits for the other.
