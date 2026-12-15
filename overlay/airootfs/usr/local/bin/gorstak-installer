@@ -1,0 +1,42 @@
+#!/bin/bash
+# Starts the GorstakOS installer (Calamares) from the live session.
+# Installs our Calamares config over the CachyOS defaults (live system only, in RAM),
+# points it at the live system image, then runs Calamares as root on the current Wayland display.
+set -euo pipefail
+SRC=/usr/share/gorstak-installer
+
+if pgrep -x calamares >/dev/null; then
+  notify-send "Installer" "The installer is already running."
+  exit 0
+fi
+
+sfs=""
+for p in /run/archiso/bootmnt/arch/x86_64/airootfs.sfs /run/archiso/copytoram/airootfs.sfs; do
+  if [ -f "$p" ]; then sfs=$p; break; fi
+done
+if [ -z "$sfs" ]; then
+  notify-send -u critical "Installer" "Could not find the live system image (airootfs.sfs). Reboot without 'copytoram' and try again."
+  exit 1
+fi
+
+sudo /bin/sh -s "$SRC" "$sfs" <<'EOF'
+set -e
+SRC=$1; SFS=$2
+mkdir -p /etc/calamares/modules /usr/share/calamares/branding/gorstakos
+cp -f "$SRC/settings.conf" /etc/calamares/settings.conf
+cp -f "$SRC/settings.conf" /usr/share/calamares/settings.conf
+cp -f "$SRC"/modules/*.conf /etc/calamares/modules/
+cp -rf "$SRC"/branding/gorstakos/. /usr/share/calamares/branding/gorstakos/
+sed -i "s|@AIROOTFS_SFS@|$SFS|" /etc/calamares/modules/unpackfs.conf
+EOF
+
+wl=${WAYLAND_DISPLAY:-wayland-0}
+case $wl in /*) ;; *) wl="$XDG_RUNTIME_DIR/$wl" ;; esac
+
+exec sudo env \
+  WAYLAND_DISPLAY="$wl" \
+  XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+  DISPLAY="${DISPLAY:-}" \
+  XAUTHORITY="${XAUTHORITY:-}" \
+  QT_QPA_PLATFORM="wayland;xcb" \
+  calamares

@@ -4,6 +4,14 @@
 
 # Kernel: CachyOS (BORE/EEVDF tuning, LTO, sched_ext, NTSYNC)
 linux-cachyos
+linux-cachyos-headers      # needed to build the bcachefs driver (DKMS)
+linux-cachyos-lts          # second kernel: GRUB fallback entry if a new kernel breaks
+linux-cachyos-lts-headers
+
+# bcachefs: default root filesystem (copy-on-write, checksums, compression, snapshots,
+# SSD+HDD tiering). Out-of-tree since kernel 6.18, so the driver is built with DKMS.
+bcachefs-tools
+bcachefs-dkms
 
 # Repo keyrings + mirrorlists (so the live/installed system can update from them)
 cachyos-keyring
@@ -54,6 +62,32 @@ foot
 fuzzel
 waybar
 pcmanfm-qt
+swaybg
+qt6-wayland
+adwaita-icon-theme
+hicolor-icon-theme
+papirus-icon-theme   # icons for the start menu, taskbar and file manager
+noto-fonts-emoji
+nwg-menu             # start menu
+mako                 # notifications
+libnotify
+lxqt-policykit       # password prompts for admin actions (pamac, network, disks)
+swaylock             # screen lock (Super+L, after 10 min idle)
+swayidle
+grim                 # screenshots (Print / Shift+Print)
+slurp
+wl-clipboard
+wdisplays            # multi-monitor settings
+wlr-randr
+jq
+brightnessctl        # brightness keys
+playerctl            # media keys
+xdg-user-dirs
+xdg-utils
+xdg-desktop-portal-gtk
+gvfs                 # USB/phone automount in the file manager
+gvfs-mtp
+udisks2
 xdg-desktop-portal-wlr
 polkit
 noto-fonts
@@ -78,6 +112,28 @@ wireplumber
 
 # Network
 networkmanager
+network-manager-applet
+pavucontrol
+nm-connection-editor
+
+# Bluetooth
+bluez
+bluez-utils
+blueman
+
+# Software manager: install/uninstall apps (Add/Remove Software)
+pamac-aur
+
+# Installer (Calamares) + dual-boot with Windows
+cachyos-calamares
+grub
+efibootmgr
+os-prober
+ntfs-3g              # resize/read Windows partitions
+exfatprogs
+dosfstools
+grub-btrfs           # boot into Btrfs snapshots from the GRUB menu
+inotify-tools
 
 # Filesystem, snapshots
 btrfs-progs

@@ -50,6 +50,11 @@ if grep -q '^vendor_id.*GenuineIntel' /proc/cpuinfo; then
   systemctl enable thermald.service
 fi
 
+# --- 3. Flathub for Add/Remove Software (could not be added offline at build time) ---
+if command -v flatpak >/dev/null; then
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || log "Could not add Flathub"
+fi
+
 mkdir -p /var/lib/gorstak
 touch /var/lib/gorstak/hwsetup-done
 log "Done. Reboot to use the new drivers."

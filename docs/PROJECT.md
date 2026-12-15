@@ -11,7 +11,11 @@ technology as the default and installs every update automatically (like Windows 
 - Fastest possible desktop. Apps must open instantly, even on ancient hardware, and use
   special hardware features when present. Looks are secondary.
 - Updates install automatically as soon as they are available.
-- Graphical installer: Calamares.
+- Graphical installer: Calamares, including installing next to Windows.
+- Like Intel's Clear Linux, but with speed-ups for all hardware (Intel, AMD, NVIDIA), and security patches installed immediately.
+- Ships only Firefox, a software installer app, system configuration and convenience tools. No other preinstalled apps;
+  users install whatever they want.
+- Fast on any hardware.
 - Name: GorstakOS (user's choice).
 
 ## Decisions made
@@ -20,12 +24,12 @@ technology as the default and installs every update automatically (like Windows 
 | Base | Arch Linux (`archiso`, `releng` profile + overlay) | Community-governed, rolling, closest to upstream. Fedora (IBM/Red Hat), Ubuntu (Canonical), openSUSE (SUSE) rejected for corporate ties. |
 | Desktop | labwc (Wayland) default, Openbox (X11) fallback session | Lowest overhead. X11 works better on very old GPUs. KDE/GNOME rejected as too heavy. |
 | Login | greetd + tuigreet (live ISO auto-logs into labwc as `live`) | Much lighter than SDDM/GDM. |
-| Filesystem | Btrfs + zstd + snapper/snap-pac snapshots by default | Mature, makes safe auto-update rollback possible. |
-| bcachefs | Optional, not default | Removed from mainline kernel in 6.17, now an out-of-tree DKMS module. A failed rebuild on a kernel update with auto-updates could leave root unmountable. Note: "bcache" (SSD cache for HDD) is a different, older thing. |
-| Auto-update | systemd timer, `pacman -Syu --noconfirm` every 10 min | Always a full upgrade, never partial. Snapshots before/after via snap-pac. Not enabled on the live ISO. |
+| Filesystem | **bcachefs** root (default, user wants bleeding edge), separate ext4 `/boot` (2 GiB), ESP at `/boot/efi`. Btrfs/ext4/XFS selectable in the installer. | GRUB can't read bcachefs, so kernels live on ext4 `/boot`. Same layout is used for "Install alongside" Windows (Calamares applies `partitionLayout` there too). |
+| bcachefs driver | `bcachefs-dkms` (out-of-tree since 6.18) for `linux-cachyos` and `linux-cachyos-lts` | Risk: a failed DKMS build on a kernel update leaves root unmountable. Mitigations: `build.sh` fails if the driver is missing; `gorstak-reboot` retries `dkms autoinstall` and refuses to auto-reboot without the driver; LTS kernel as GRUB fallback entry. Snapshots: `gorstak-snapshot` (pacman PreTransaction hook) makes read-only `bcachefs subvolume snapshot`s in `/.snapshots`, keeps 10. Rollback is manual (copy files back); no boot-into-snapshot yet. |
+| Auto-update | systemd timer, `pacman -Syu --noconfirm` every 10 min | Always a full upgrade, never partial. Snapshot first (bcachefs: `gorstak-snapshot` hook; Btrfs: snap-pac). Not enabled on the live ISO. |
 | Packages | Repo order: `[cachyos]` > Arch `[core]`/`[extra]`/`[multilib]` > `[chaotic-aur]` | User wants "Windows Canary": every bleeding-edge boost. CachyOS gives LTO/PGO builds and CPU-optimized repos (successor to Clear Linux's approach; Clear Linux was discontinued July 2025). Chaotic-AUR gives prebuilt AUR packages (e.g. `paru`). Trade-off accepted by user: trusting two extra community build farms. |
 | CPU-optimized repos | Installed system only, via `gorstak-hwsetup` (first boot) | Picks `cachyos-v3`, `-v4` or `-znver4` from the CPU, then reinstalls all packages. The ISO stays generic x86-64 so it boots on any CPU. |
-| Kernel | `linux-cachyos` | Boot configs are rewritten by `build.sh` to `vmlinuz-linux-cachyos` / `initramfs-linux-cachyos.img`. `linux-cachyos-rc` (release candidates) exists if an even more bleeding-edge kernel is wanted. |
+| Kernel | `linux-cachyos` + `linux-cachyos-lts` (fallback, GRUB "Advanced options") | Boot configs are rewritten by `build.sh` to `vmlinuz-linux-cachyos` / `initramfs-linux-cachyos.img`. `linux-cachyos-rc` (release candidates) exists if an even more bleeding-edge kernel is wanted. |
 | Scheduler | `scx_loader` with `scx_cosmos` (sched_ext), config in `/etc/scx_loader/config.toml` | Userspace-loadable CPU schedulers; switch with `scx-manager` or `scxctl`. |
 | Tuning | `cachyos-settings`, `ananicy-cpp` + `cachyos-ananicy-rules`, `gamemode`, `power-profiles-daemon`, `irqbalance`, `thermald` (Intel only, enabled by `gorstak-hwsetup`) | CachyOS's sysctl/udev/IO-scheduler tuning. |
 | Kernel channel | Stable `linux-cachyos`, not `-rc` | User wants security fixes as soon as they ship, which stable point releases deliver. Release candidates rejected. |
@@ -44,7 +48,9 @@ technology as the default and installs every update automatically (like Windows 
 | Chaotic-AUR risk | Its packages come from the AUR (human-reviewed diffs, but less vetting than Arch/CachyOS) | Only packages the user explicitly installs from it are affected. |
 | GPU drivers | Live ISO: Mesa (Intel/AMD) + nouveau/NVK (NVIDIA). Installed: `chwd --autoconfigure` | chwd picks nvidia-open (Turing+), nvidia-580xx (Maxwell/Pascal), nvidia-470xx (Kepler) or nouveau. Not on the live ISO because nvidia-utils blacklists nouveau, which would leave pre-Turing cards without a driver. |
 | Build | Privileged `archlinux` Docker container | Windows host; `archiso` needs Linux. |
-
+| Installer | `cachyos-calamares` with our own config, offline (copies the live image) | Config in `/usr/share/gorstak-installer`, copied over the CachyOS defaults at launch by `gorstak-installer` (avoids pacman file conflicts). GRUB on BIOS and UEFI, `os-prober` adds Windows. Root locked, user in `wheel`. |
+| Default apps | Firefox only. Pamac (`pamac-aur`: repos, AUR, Flatpak) for everything else | User requirement. The releng rescue tools on the live ISO are removed from the installed system by `gorstak-install-target`. |
+| Desktop tools | nwg-menu (start menu), Waybar (taskbar, tray), mako, lxqt-policykit, nm-applet, blueman, pavucontrol, wdisplays (+ saved layout via `wlr-randr`), grim/slurp, swaylock/swayidle, pcmanfm-qt, foot, Papirus icons | Light, Wayland-native. |
 | Boot | Live ISO: BIOS/MBR (syslinux), UEFI x64 and IA32 (systemd-boot). No Secure Boot on the live ISO. | archiso defaults. A Microsoft-signed shim isn't shipped by Arch/CachyOS for live media. |
 | SSH | `sshd` (enabled by releng) is disabled | A desktop shouldn't listen on the network by default. |
 | Publishing | GitHub `Gorstaks/GorstaksOS`; ISOs as GitHub Releases (not committed; `out/` is gitignored) | |
@@ -64,31 +70,33 @@ technology as the default and installs every update automatically (like Windows 
   - `etc/scx_loader/config.toml`: sched_ext scheduler.
   - `etc/firefox/policies/policies.json`: browser hardware video decoding.
   - greetd, zram, hostname, live sudoers.
-- `overlay/skel/`: default user config (labwc autostart, keybinds).
+  - `usr/local/bin/gorstak-installer`: starts Calamares; `gorstak-install-target` and `gorstak-install-finish` run inside the installed system.
+  - `usr/share/gorstak-installer/`: Calamares settings, module configs and branding (images generated by `build.sh`).
+  - `usr/local/bin/gorstak-snapshot` + `etc/pacman.d/hooks/00-gorstak-snapshot.hook`: bcachefs snapshot before every pacman transaction.
+  - `usr/local/bin/gorstak-{start-menu,power-menu,lock,screenshot,displays}` and `usr/local/share/applications/`: desktop helpers.
+- `overlay/skel/`: default user config for the live user and new users (labwc, Waybar, GTK, pcmanfm-qt).
 - Line endings must stay LF for everything under `overlay/` and the `.sh` files (`build.sh` also strips CR).
 
 ## Status
-- [x] Scaffold written.
-- [x] Docker Desktop (WSL2) installed on a fresh Windows install.
-- [x] First ISO build succeeded (stock Arch kernel, official repos only, 2026-12-15, 1.5 GB).
-- [x] Build with CachyOS + Chaotic-AUR repos, linux-cachyos, hardening, auto-reboot and auto-firmware succeeded.
-- [x] Release 0.0.1 published on GitHub (live ISO only, untested on hardware, no installer yet).
-- [ ] ISO booted in a VM and verified by the user.
+- [x] Docker Desktop (WSL2) build on Windows.
+- [x] Live ISO with CachyOS + Chaotic-AUR repos, linux-cachyos, hardening, auto-reboot and auto-firmware.
+- [x] Live desktop booted in a VM by the user (first build: no wallpaper, tray or power menu; fixed since).
+- [x] Calamares installer (erase disk, alongside Windows, manual, encryption), bcachefs default with DKMS driver
+      check in `build.sh`, start menu, taskbar, tray applets, pamac, screenshots, display settings, lock screen, media keys.
+- [x] 0.0.1 ISO built (2.7 GB). bcachefs driver built for both kernels.
+- [ ] Live desktop of this build verified in a VM (wallpaper, tray, start menu, pamac).
+- [ ] Installer tested in a VM: erase disk and alongside Windows, BIOS and UEFI, bcachefs and Btrfs.
 
 ## Next steps
-1. User boots the ISO in a VM and reports problems.
-2. Calamares: CachyOS ships prebuilt builds (`cachyos-calamares-qt6-*`). Configure it with:
-   Btrfs default layout with snapper subvolumes, bootloader (systemd-boot or Limine, UKI, Secure Boot via `sbctl`),
-   post-install steps: copy `/etc/greetd/config.installed.toml` over `config.toml`, enable
-   `gorstak-update.timer`, `gorstak-reboot.timer`, `gorstak-firmware-update.timer` and `gorstak-hwsetup.service`, remove the `live` user and its sudoers file, create the snapper `root` config.
-   Also add `lsm=landlock,lockdown,yama,integrity,apparmor,bpf` to the installed boot entry, mount the ESP for fwupd,
-   offer full-disk encryption (LUKS2 + TPM2 unlock) and Secure Boot key enrollment (`sbctl enroll-keys --microsoft`, opt-in).
-3. Rollback boot entries (`limine-snapper-sync` or `grub-btrfs`).
-4. Optional installer choices: bcachefs, bcache.
-5. Set up our own package repo, with package signing and reproducibility checks for "no backdoors".
-
+1. Test the installer in VMs and fix what breaks.
+2. Boot-into-snapshot or one-click rollback for bcachefs.
+3. Secure Boot with own keys (`sbctl enroll-keys --microsoft`, opt-in), UKI, LUKS2 + TPM2 unlock.
+4. Optional: bcachefs multi-device setup in the installer (SSD cache in front of an HDD, the bcachefs successor of bcache).
+5. Own package repo with signing and reproducibility checks.
 ## Known risks and open points
-- Instant auto-updates will occasionally break a rolling distro. The snapshot/rollback path must work before this is shipped to anyone.
+- Instant auto-updates will occasionally break a rolling distro. Snapshots are taken, but bcachefs rollback is manual for now.
 - Automatic firmware flashing can brick a board on power loss (user accepted the risk).
 - Build log shows a harmless keyring error in mkarchiso's "list installed packages" step (runs after packages are installed; the ISO initializes its own keyring at boot).
-- Nothing has been booted yet. Expect first-boot fixes.
+- The installer has not been run yet. Expect fixes after the first VM tests.
+- bcachefs is out-of-tree (DKMS). A failed driver build after a kernel update would leave root unmountable on that kernel; `gorstak-reboot` won't auto-reboot in that case and the LTS kernel is the fallback.
+- Pamac and the 10-minute auto-update both use pacman's lock; one waits for the other.

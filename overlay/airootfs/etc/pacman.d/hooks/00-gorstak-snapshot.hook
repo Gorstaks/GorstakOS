@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Taking a bcachefs snapshot of / before the update...
+When = PreTransaction
+Exec = /bin/bash /usr/local/bin/gorstak-snapshot

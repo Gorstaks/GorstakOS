@@ -37,7 +37,7 @@ add_repos /etc/pacman.conf
 
 echo "==> Installing archiso"
 pacman -Syu --noconfirm --needed --overwrite /etc/pacman.d/cachyos-mirrorlist \
-  archiso cachyos-keyring cachyos-mirrorlist
+  archiso cachyos-keyring cachyos-mirrorlist imagemagick ttf-dejavu
 # Trust every packager key shipped in the archlinux, cachyos and chaotic keyrings.
 pacman-key --populate
 
@@ -76,10 +76,25 @@ grep -rl "Arch Linux" "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" 2>/
 cp -a "$SRC/overlay/airootfs/." "$PROFILE/airootfs/"
 # Live + installed system use the same repos as the build.
 cp "$PROFILE/pacman.conf" "$PROFILE/airootfs/etc/pacman.conf"
-find "$PROFILE" -type f \( -name '*.sh' -o -name '*.conf' -o -name '*.toml' -o -name '*.xml' \
-  -o -name '*.service' -o -name '*.timer' -o -name '*.rules' -o -name 'autostart' \
-  -o -name 'gorstak-*' -o -name '*.hook' -o -name 'os-release' -o -name 'hostname' -o -name 'sudoers*' \) \
-  -exec sed -i 's/\r$//' {} +
+# --- Wallpaper and installer logo (generated, so no binary files in git) ---------
+FONT_B=/usr/share/fonts/TTF/DejaVuSans-Bold.ttf
+FONT=/usr/share/fonts/TTF/DejaVuSans.ttf
+WP="$PROFILE/airootfs/usr/share/backgrounds/gorstakos"
+BR="$PROFILE/airootfs/usr/share/gorstak-installer/branding/gorstakos"
+mkdir -p "$WP" "$BR" "$PROFILE/airootfs/usr/share/pixmaps"
+magick -size 1920x1080 gradient:'#0f2027-#2c5364' \
+  -font "$FONT_B" -pointsize 120 -fill '#ffffffd8' -gravity center -annotate +0-40 'GorstakOS' \
+  -font "$FONT" -pointsize 34 -fill '#ffffff90' -annotate +0+70 'Always up to date' \
+  "$WP/default.png"
+magick -size 256x256 xc:none -fill '#2c7be5' -draw 'circle 128,128 128,8' \
+  -font "$FONT_B" -pointsize 150 -fill white -gravity center -annotate +0+4 'G' "$BR/logo.png"
+magick -size 640x300 gradient:'#0f2027-#2c5364' \
+  -font "$FONT_B" -pointsize 64 -fill white -gravity center -annotate +0-20 'GorstakOS' \
+  -font "$FONT" -pointsize 22 -fill '#ffffffb0' -annotate +0+45 'Welcome to the installer' "$BR/welcome.png"
+cp "$BR/logo.png" "$PROFILE/airootfs/usr/share/pixmaps/gorstakos.png"
+
+# Windows line endings break shell scripts and configs: strip CR from every text file.
+{ grep -rlI $'\r' "$PROFILE" || true; } | xargs -r sed -i 's/\r$//'
 
 # --- Live user "live" (empty password, passwordless sudo) ------------------
 echo 'live:x:1000:1000::/home/live:/bin/bash' >> "$PROFILE/airootfs/etc/passwd"
@@ -88,6 +103,10 @@ echo 'live::14871:0:99999:7:::'               >> "$PROFILE/airootfs/etc/shadow"
 mkdir -p "$PROFILE/airootfs/home/live"
 cp -a /etc/skel/. "$PROFILE/airootfs/home/live/" 2>/dev/null || true
 cp -a "$SRC/overlay/skel/." "$PROFILE/airootfs/home/live/"
+# Same desktop setup for users created by the installer
+mkdir -p "$PROFILE/airootfs/etc/skel"
+cp -a "$SRC/overlay/skel/." "$PROFILE/airootfs/etc/skel/"
+{ grep -rlI $'\r' "$PROFILE/airootfs/home/live" "$PROFILE/airootfs/etc/skel" || true; } | xargs -r sed -i 's/\r$//'
 
 # --- Services (symlinks created here because Windows can't store them) ------
 SYS="$PROFILE/airootfs/etc/systemd/system"
@@ -96,12 +115,15 @@ mkdir -p "$SYS/multi-user.target.wants" "$SYS/sockets.target.wants"
 rm -f "$SYS"/multi-user.target.wants/systemd-networkd.service \
       "$SYS"/sockets.target.wants/systemd-networkd.socket \
       "$SYS"/multi-user.target.wants/iwd.service \
-      "$SYS"/multi-user.target.wants/sshd.service   # no SSH server on a desktop by default
+      "$SYS"/multi-user.target.wants/sshd.service \
+      "$SYS"/network-online.target.wants/systemd-networkd-wait-online.service   # NetworkManager is used instead
 ln -sf /usr/lib/systemd/system/NetworkManager.service "$SYS/multi-user.target.wants/NetworkManager.service"
 ln -sf /usr/lib/systemd/system/ananicy-cpp.service    "$SYS/multi-user.target.wants/ananicy-cpp.service"
 ln -sf /usr/lib/systemd/system/scx_loader.service     "$SYS/multi-user.target.wants/scx_loader.service"
 ln -sf /usr/lib/systemd/system/power-profiles-daemon.service "$SYS/multi-user.target.wants/power-profiles-daemon.service"
 ln -sf /usr/lib/systemd/system/irqbalance.service     "$SYS/multi-user.target.wants/irqbalance.service"
+mkdir -p "$SYS/bluetooth.target.wants"
+ln -sf /usr/lib/systemd/system/bluetooth.service      "$SYS/bluetooth.target.wants/bluetooth.service"
 # Security services
 ln -sf /usr/lib/systemd/system/ufw.service            "$SYS/multi-user.target.wants/ufw.service"
 ln -sf /usr/lib/systemd/system/apparmor.service       "$SYS/multi-user.target.wants/apparmor.service"
@@ -121,6 +143,15 @@ file_permissions+=(
   ["/usr/local/bin/gorstak-hwsetup"]="0:0:755"
   ["/usr/local/bin/gorstak-reboot"]="0:0:755"
   ["/usr/local/bin/gorstak-firmware-update"]="0:0:755"
+  ["/usr/local/bin/gorstak-installer"]="0:0:755"
+  ["/usr/local/bin/gorstak-install-target"]="0:0:755"
+  ["/usr/local/bin/gorstak-install-finish"]="0:0:755"
+  ["/usr/local/bin/gorstak-start-menu"]="0:0:755"
+  ["/usr/local/bin/gorstak-power-menu"]="0:0:755"
+  ["/usr/local/bin/gorstak-lock"]="0:0:755"
+  ["/usr/local/bin/gorstak-screenshot"]="0:0:755"
+  ["/usr/local/bin/gorstak-displays"]="0:0:755"
+  ["/usr/local/bin/gorstak-snapshot"]="0:0:755"
   ["/etc/sudoers.d/10-live"]="0:0:440"
   ["/home/live"]="1000:1000:750"
 )
@@ -130,4 +161,19 @@ EOF
 mkdir -p "$OUT"
 echo "==> Building ISO"
 mkarchiso -v -w "$WORKDIR" -o "$OUT" "$PROFILE"
+
+# The installer formats and mounts bcachefs, so the live system must have the DKMS driver for its kernels.
+missing=0
+for d in "$WORKDIR"/x86_64/airootfs/usr/lib/modules/*/; do
+  [ -f "$d/pkgbase" ] || continue
+  if [ -n "$(find "$d" -name 'bcachefs.ko*' -print -quit)" ]; then
+    echo "==> bcachefs driver OK for $(basename "$d")"
+  else
+    echo "==> ERROR: bcachefs driver was not built for kernel $(basename "$d")"; missing=1
+  fi
+done
+if [ "$missing" = 1 ]; then
+  for f in "$OUT"/*.iso; do mv -f "$f" "$f.BROKEN-no-bcachefs"; done
+  exit 1
+fi
 echo "==> Done. ISO in $OUT"

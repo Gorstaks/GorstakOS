@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Displays
+GenericName=Monitor settings
+Comment=Resolution, refresh rate, position and scale of your monitors (saved automatically)
+Exec=gorstak-displays
+Icon=preferences-desktop-display
+Categories=Settings;HardwareSettings;
+Keywords=monitor;screen;resolution;display;

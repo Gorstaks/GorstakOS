@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot
+Comment=Select an area to capture (Print = whole screen, Shift+Print = area)
+Exec=gorstak-screenshot region
+Icon=applets-screenshooter
+Categories=Utility;
+Keywords=screenshot;capture;print;
