@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# GorstakOS hardware setup for the INSTALLED system (not the live ISO).
+# 1. Switches pacman to the CachyOS repo built for this CPU (x86-64-v3, x86-64-v4 or Zen 4/5)
+#    and reinstalls every package from it.
+# 2. Installs the right GPU drivers (Intel, AMD, NVIDIA open/580xx/470xx, nouveau) via chwd.
+# Safe to re-run. Run by gorstak-hwsetup.service on first boot, or by the installer.
+set -euo pipefail
+
+CONF=/etc/pacman.conf
+log() { echo "[gorstak-hwsetup] $*"; }
+
+# --- 1. CPU level --------------------------------------------------------------
+level=generic
+supported=$(/lib/ld-linux-x86-64.so.2 --help 2>/dev/null || true)
+if grep -q 'x86-64-v4 (supported' <<<"$supported"; then
+  level=v4
+  # Zen 4 is AMD family 0x19 (25) with AVX-512; Zen 5 is family 0x1a (26).
+  family=$(awk -F': ' '/^cpu family/{print $2; exit}' /proc/cpuinfo)
+  if grep -q '^vendor_id.*AuthenticAMD' /proc/cpuinfo && [ "${family:-0}" -ge 25 ]; then
+    level=znver4
+  fi
+elif grep -q 'x86-64-v3 (supported' <<<"$supported"; then
+  level=v3
+fi
+log "CPU level: $level"
+
+if [ "$level" != generic ] && ! grep -q "^\[cachyos-$level\]" "$CONF"; then
+  case $level in
+    v3) ml=/etc/pacman.d/cachyos-v3-mirrorlist ;;
+    *)  ml=/etc/pacman.d/cachyos-v4-mirrorlist ;;   # v4 and znver4 share the v4 mirrors
+  esac
+  cp -a "$CONF" "$CONF.gorstak-bak"
+  # Optimized repos must sit above [cachyos] and the Arch repos.
+  block="[cachyos-$level]\nInclude = $ml\n\n[cachyos-core-$level]\nInclude = $ml\n\n[cachyos-extra-$level]\nInclude = $ml\n"
+  sed -i "0,/^\[cachyos\]/s||${block}\n[cachyos]|" "$CONF"
+  sed -i 's/^Architecture = .*/Architecture = auto/' "$CONF"
+  log "Added cachyos-$level repos; reinstalling all packages from them"
+  pacman -Syu --noconfirm
+  pacman -Qqn | pacman -S --noconfirm -
+fi
+
+# --- 2. Drivers ------------------------------------------------------------------
+# Kernel headers are needed for DKMS-based NVIDIA drivers (580xx/470xx).
+pacman -S --noconfirm --needed linux-cachyos-headers
+log "Autoconfiguring drivers with chwd"
+chwd --autoconfigure
+
+# Intel thermal daemon only does anything on Intel CPUs.
+if grep -q '^vendor_id.*GenuineIntel' /proc/cpuinfo; then
+  systemctl enable thermald.service
+fi
+
+mkdir -p /var/lib/gorstak
+touch /var/lib/gorstak/hwsetup-done
+log "Done. Reboot to use the new drivers."

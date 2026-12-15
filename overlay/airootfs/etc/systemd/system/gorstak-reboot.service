@@ -1,0 +1,7 @@
+[Unit]
+Description=GorstakOS reboot to apply updates (only if needed)
+ConditionPathExists=/run/gorstak/reboot-required
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gorstak-reboot

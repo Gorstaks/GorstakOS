@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Runs INSIDE an Arch Linux container (see build.ps1). Builds the GorstakOS ISO.
+# Starts from Arch's official "releng" archiso profile and applies ./overlay on top.
+set -euo pipefail
+SRC=/work
+PROFILE=/tmp/profile
+WORKDIR=/tmp/archiso-work
+OUT="$SRC/out"
+
+CACHYOS_KEY=F3B607488DB35A47
+CHAOTIC_KEY=3056513887B78AEB
+CHAOTIC_CDN=https://cdn-mirror.chaotic.cx/chaotic-aur
+
+# Adds the extra repos to a pacman.conf:
+#   [cachyos] above [core] (CachyOS builds win), [multilib] enabled, [chaotic-aur] last.
+add_repos() {
+  local conf=$1
+  grep -q '^\[cachyos\]' "$conf" || \
+    sed -i '0,/^\[core\]/s||[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n\n[core]|' "$conf"
+  sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#//}' "$conf"
+  grep -q '^\[chaotic-aur\]' "$conf" || \
+    printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' >> "$conf"
+}
+
+echo "==> Setting up CachyOS + Chaotic-AUR repos in the build container"
+pacman-key --init
+pacman-key --populate archlinux
+for k in "$CACHYOS_KEY" "$CHAOTIC_KEY"; do
+  pacman-key --recv-keys "$k" --keyserver keyserver.ubuntu.com
+  pacman-key --lsign-key "$k"
+done
+# Bootstrap mirrorlist; replaced by the real one from cachyos-mirrorlist below.
+[ -f /etc/pacman.d/cachyos-mirrorlist ] || \
+  echo 'Server = https://mirror.cachyos.org/repo/$arch/$repo' > /etc/pacman.d/cachyos-mirrorlist
+pacman -U --noconfirm --needed "$CHAOTIC_CDN/chaotic-keyring.pkg.tar.zst" "$CHAOTIC_CDN/chaotic-mirrorlist.pkg.tar.zst"
+add_repos /etc/pacman.conf
+
+echo "==> Installing archiso"
+pacman -Syu --noconfirm --needed --overwrite /etc/pacman.d/cachyos-mirrorlist \
+  archiso cachyos-keyring cachyos-mirrorlist
+# Trust every packager key shipped in the archlinux, cachyos and chaotic keyrings.
+pacman-key --populate
+
+echo "==> Preparing profile from releng"
+rm -rf "$PROFILE" "$WORKDIR"
+cp -r /usr/share/archiso/configs/releng "$PROFILE"
+add_repos "$PROFILE/pacman.conf"
+
+# --- Packages -------------------------------------------------------------
+sed -i '/^linux$/d' "$PROFILE/packages.x86_64"     # replaced by linux-cachyos
+sed -e 's/\r$//' -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$SRC/overlay/packages.extra" \
+  | grep -v '^$' >> "$PROFILE/packages.x86_64"
+sort -u -o "$PROFILE/packages.x86_64" "$PROFILE/packages.x86_64"
+
+# --- Kernel: point boot loaders at linux-cachyos --------------------------------
+grep -rl 'vmlinuz-linux\|initramfs-linux' "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" \
+  | xargs -r sed -i -e 's|vmlinuz-linux\b|vmlinuz-linux-cachyos|g' \
+                    -e 's|initramfs-linux\.img|initramfs-linux-cachyos.img|g'
+
+# --- Kernel parameters: turn on AppArmor (built into linux-cachyos, off by default) ---
+LSM='lsm=landlock,lockdown,yama,integrity,apparmor,bpf'
+grep -rl 'archisobasedir=%INSTALL_DIR%' "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" \
+  | xargs -r sed -i "s|archisobasedir=%INSTALL_DIR%|archisobasedir=%INSTALL_DIR% $LSM|g"
+
+# --- Branding / profiledef ------------------------------------------------
+sed -i \
+  -e 's|^iso_name=.*|iso_name="gorstakos"|' \
+  -e 's|^iso_label=.*|iso_label="GORSTAKOS"|' \
+  -e 's|^iso_publisher=.*|iso_publisher="Gorstaks <https://github.com/Gorstaks/GorstaksOS>"|' \
+  -e 's|^iso_application=.*|iso_application="GorstakOS Live/Install Medium"|' \
+  "$PROFILE/profiledef.sh"
+grep -rl "Arch Linux" "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" 2>/dev/null \
+  | xargs -r sed -i 's/Arch Linux/GorstakOS/g'
+
+# --- Overlay files --------------------------------------------------------
+cp -a "$SRC/overlay/airootfs/." "$PROFILE/airootfs/"
+# Live + installed system use the same repos as the build.
+cp "$PROFILE/pacman.conf" "$PROFILE/airootfs/etc/pacman.conf"
+find "$PROFILE" -type f \( -name '*.sh' -o -name '*.conf' -o -name '*.toml' -o -name '*.xml' \
+  -o -name '*.service' -o -name '*.timer' -o -name '*.rules' -o -name 'autostart' \
+  -o -name 'gorstak-*' -o -name '*.hook' -o -name 'os-release' -o -name 'hostname' -o -name 'sudoers*' \) \
+  -exec sed -i 's/\r$//' {} +
+
+# --- Live user "live" (empty password, passwordless sudo) ------------------
+echo 'live:x:1000:1000::/home/live:/bin/bash' >> "$PROFILE/airootfs/etc/passwd"
+echo 'live:x:1000:'                           >> "$PROFILE/airootfs/etc/group"
+echo 'live::14871:0:99999:7:::'               >> "$PROFILE/airootfs/etc/shadow"
+mkdir -p "$PROFILE/airootfs/home/live"
+cp -a /etc/skel/. "$PROFILE/airootfs/home/live/" 2>/dev/null || true
+cp -a "$SRC/overlay/skel/." "$PROFILE/airootfs/home/live/"
+
+# --- Services (symlinks created here because Windows can't store them) ------
+SYS="$PROFILE/airootfs/etc/systemd/system"
+mkdir -p "$SYS/multi-user.target.wants" "$SYS/sockets.target.wants"
+# Replace releng's systemd-networkd setup with NetworkManager
+rm -f "$SYS"/multi-user.target.wants/systemd-networkd.service \
+      "$SYS"/sockets.target.wants/systemd-networkd.socket \
+      "$SYS"/multi-user.target.wants/iwd.service \
+      "$SYS"/multi-user.target.wants/sshd.service   # no SSH server on a desktop by default
+ln -sf /usr/lib/systemd/system/NetworkManager.service "$SYS/multi-user.target.wants/NetworkManager.service"
+ln -sf /usr/lib/systemd/system/ananicy-cpp.service    "$SYS/multi-user.target.wants/ananicy-cpp.service"
+ln -sf /usr/lib/systemd/system/scx_loader.service     "$SYS/multi-user.target.wants/scx_loader.service"
+ln -sf /usr/lib/systemd/system/power-profiles-daemon.service "$SYS/multi-user.target.wants/power-profiles-daemon.service"
+ln -sf /usr/lib/systemd/system/irqbalance.service     "$SYS/multi-user.target.wants/irqbalance.service"
+# Security services
+ln -sf /usr/lib/systemd/system/ufw.service            "$SYS/multi-user.target.wants/ufw.service"
+ln -sf /usr/lib/systemd/system/apparmor.service       "$SYS/multi-user.target.wants/apparmor.service"
+ln -sf /usr/lib/systemd/system/linux-modules-cleanup.service "$SYS/multi-user.target.wants/linux-modules-cleanup.service"
+mkdir -p "$SYS/timers.target.wants"
+ln -sf /usr/lib/systemd/system/fwupd-refresh.timer    "$SYS/timers.target.wants/fwupd-refresh.timer"
+# Graphical login via greetd (live config auto-logs into the desktop)
+ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
+# NOTE: gorstak-update.timer, gorstak-reboot.timer, gorstak-firmware-update.timer and
+#       gorstak-hwsetup.service are intentionally NOT enabled
+#       on the live ISO. The installer enables them on the installed system.
+
+# --- Permissions -------------------------------------------------------------
+cat >> "$PROFILE/profiledef.sh" <<'EOF'
+file_permissions+=(
+  ["/usr/local/bin/gorstak-update"]="0:0:755"
+  ["/usr/local/bin/gorstak-hwsetup"]="0:0:755"
+  ["/usr/local/bin/gorstak-reboot"]="0:0:755"
+  ["/usr/local/bin/gorstak-firmware-update"]="0:0:755"
+  ["/etc/sudoers.d/10-live"]="0:0:440"
+  ["/home/live"]="1000:1000:750"
+)
+EOF
+
+# --- Build ---------------------------------------------------------------------
+mkdir -p "$OUT"
+echo "==> Building ISO"
+mkarchiso -v -w "$WORKDIR" -o "$OUT" "$PROFILE"
+echo "==> Done. ISO in $OUT"

@@ -1,0 +1,4 @@
+# sched_ext scheduler started at boot by scx_loader.service (needs a sched_ext kernel, e.g. linux-cachyos).
+# Change at runtime with scx-manager or: scxctl switch --sched scx_lavd
+default_sched = "scx_cosmos"
+default_mode = "Auto"

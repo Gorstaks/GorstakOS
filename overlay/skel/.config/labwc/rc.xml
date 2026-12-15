@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <keyboard>
+    <default />
+    <keybind key="W-d">
+      <action name="Execute" command="fuzzel" />
+    </keybind>
+    <keybind key="W-e">
+      <action name="Execute" command="pcmanfm-qt" />
+    </keybind>
+  </keyboard>
+</labwc_config>

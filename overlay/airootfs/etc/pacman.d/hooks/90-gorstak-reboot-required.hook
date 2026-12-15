@@ -1,0 +1,22 @@
+# Marks that a reboot is needed for an update to take effect.
+# The flag lives in /run, so it disappears on reboot. gorstak-reboot.timer acts on it.
+[Trigger]
+Operation = Upgrade
+Operation = Install
+Operation = Remove
+Type = Package
+Target = linux-cachyos*
+Target = linux-firmware*
+Target = intel-ucode
+Target = amd-ucode
+Target = nvidia*
+Target = mesa
+Target = systemd*
+Target = glibc
+Target = openssl
+Target = dbus*
+
+[Action]
+Description = Marking reboot required...
+When = PostTransaction
+Exec = /usr/bin/sh -c 'mkdir -p /run/gorstak && touch /run/gorstak/reboot-required'

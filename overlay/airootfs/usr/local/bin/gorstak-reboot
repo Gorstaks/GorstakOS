@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Reboots to apply updates, but only if an update asked for it
+# (see /etc/pacman.d/hooks/90-gorstak-reboot-required.hook) and no update is running.
+set -euo pipefail
+FLAG=/run/gorstak/reboot-required
+[ -e "$FLAG" ] || exit 0
+if [ -e /var/lib/pacman/db.lck ]; then
+  echo "Update in progress, skipping reboot until next run."
+  exit 0
+fi
+shutdown -r +5 "GorstakOS: rebooting in 5 minutes to apply security updates. Save your work. Cancel with: sudo shutdown -c"

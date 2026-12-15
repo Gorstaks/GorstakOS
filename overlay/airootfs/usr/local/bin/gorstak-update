@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Full system upgrade. Never a partial upgrade (-Sy alone is unsafe on Arch).
+# On Btrfs with a snapper "root" config, snap-pac automatically creates
+# pre/post snapshots around this transaction, so a bad update can be rolled back.
+set -euo pipefail
+exec pacman -Syu --noconfirm

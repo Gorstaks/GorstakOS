@@ -1,0 +1,89 @@
+# Extra packages added to Arch's releng profile.
+# Repos (see build.sh): [cachyos] > Arch [core]/[extra]/[multilib] > [chaotic-aur]
+# The releng "linux" kernel is removed by build.sh and replaced with linux-cachyos.
+
+# Kernel: CachyOS (BORE/EEVDF tuning, LTO, sched_ext, NTSYNC)
+linux-cachyos
+
+# Repo keyrings + mirrorlists (so the live/installed system can update from them)
+cachyos-keyring
+cachyos-mirrorlist
+cachyos-v3-mirrorlist
+cachyos-v4-mirrorlist
+chaotic-keyring
+chaotic-mirrorlist
+
+# CachyOS performance tuning + hardware detection
+cachyos-settings
+cachyos-ananicy-rules
+ananicy-cpp
+chwd
+scx-scheds
+scx-tools
+scx-manager
+gamemode
+power-profiles-daemon
+irqbalance
+thermald
+
+# Security
+ufw                  # firewall: block incoming by default
+apparmor             # mandatory access control (enabled via lsm= kernel parameter)
+fwupd                # firmware updates (UEFI/BIOS, SSD, Thunderbolt, etc.)
+kernel-modules-hook  # keeps running kernel's modules after an auto-update until reboot
+arch-audit           # lists installed packages with known CVEs
+
+# Secure Boot with own keys (set up by the installer on the installed system)
+sbctl
+
+# Browser (hardware video decoding enabled via /etc/firefox/policies)
+firefox
+
+# AUR helper (prebuilt by Chaotic-AUR)
+paru
+
+# Desktop: fast Wayland compositor + X11 fallback session
+labwc
+xorg-xwayland
+openbox
+xorg-server
+xorg-xinit
+greetd
+greetd-tuigreet
+foot
+fuzzel
+waybar
+pcmanfm-qt
+xdg-desktop-portal-wlr
+polkit
+noto-fonts
+ttf-dejavu
+
+# Graphics: Intel + AMD + NVIDIA (nouveau/NVK on the live ISO).
+# The installed system gets the proprietary/open NVIDIA driver picked by chwd.
+mesa
+vulkan-icd-loader
+vulkan-intel
+vulkan-radeon
+vulkan-nouveau
+intel-media-driver
+libva-mesa-driver
+sof-firmware
+
+# Audio
+pipewire
+pipewire-alsa
+pipewire-pulse
+wireplumber
+
+# Network
+networkmanager
+
+# Filesystem, snapshots
+btrfs-progs
+snapper
+snap-pac
+zram-generator
+
+# Misc
+sudo

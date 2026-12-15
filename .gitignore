@@ -1,0 +1,4 @@
+out/
+releases/
+*.iso
+*.log
