@@ -133,7 +133,7 @@ for path in firefox scx_loader sysctl.d ufw zram-generator.conf hostname; do
   cp -a "$PROFILE/airootfs/etc/$path" "$TARGET/etc/"
 done
 mkdir -p "$TARGET/etc/pacman.d" "$TARGET/etc/systemd/system"
-cp -a "$PROFILE/airootfs/etc/pacman.d/hooks" "$TARGET/etc/pacman.d/"
+cp -a "$SRC/overlay/target-hooks" "$TARGET/etc/pacman.d/hooks"
 cp -a "$PROFILE/airootfs/etc/systemd/system"/gorstak-* "$TARGET/etc/systemd/system/"
 mkdir -p "$TARGET/etc/greetd"
 cp "$PROFILE/airootfs/etc/greetd/config.installed.toml" "$TARGET/etc/greetd/config.toml"

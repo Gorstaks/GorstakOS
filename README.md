@@ -3,7 +3,7 @@
 An Arch-based rolling desktop with CachyOS kernels, a lightweight labwc session,
 Firefox, Add/Remove Software and a Calamares network installer.
 
-**Preview 0.0.2.** Test installation and recovery in a VM and back up your data
+**Preview 0.0.3.** Test installation and recovery in a VM and back up your data
 before installing on hardware.
 
 ## Live session

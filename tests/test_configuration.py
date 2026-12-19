@@ -53,6 +53,12 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse({"ollama", "ollama-cuda", "ollama-rocm", "llama-cpp"} & names)
         self.assertRegex((ROOT / "VERSION").read_text().strip(), r"^\d+\.\d+\.\d+$")
 
+    def test_transaction_hooks_are_installed_only_on_target(self):
+        self.assertFalse(list((ISO / "etc/pacman.d/hooks").glob("*.hook")))
+        hooks = ROOT / "overlay/target-hooks"
+        self.assertTrue((hooks / "00-gorstak-snapshot.hook").is_file())
+        self.assertIn('cp -a "$SRC/overlay/target-hooks"', (ROOT / "build.sh").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
