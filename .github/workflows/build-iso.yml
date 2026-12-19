@@ -2,7 +2,7 @@ name: Build GorstakOS ISO
 
 on:
   push:
-    branches: [main]
+    branches: [test/live-003]
     paths: [VERSION, build.sh, overlay/**, tests/**, .github/workflows/build-iso.yml]
   workflow_dispatch:
     inputs:
@@ -12,14 +12,14 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+      PUBLISH: 'false'
     steps:
       - uses: actions/checkout@v4
       - name: Check version and release
