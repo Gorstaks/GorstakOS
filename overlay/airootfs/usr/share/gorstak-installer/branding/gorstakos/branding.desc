@@ -12,10 +12,10 @@ navigation: widget
 strings:
     productName:         GorstakOS
     shortProductName:    GorstakOS
-    version:             0.0.3
-    shortVersion:        0.0.3
-    versionedName:       GorstakOS 0.0.3
-    shortVersionedName:  GorstakOS 0.0.3
+    version:             0.0.2
+    shortVersion:        0.0.2
+    versionedName:       GorstakOS 0.0.2
+    shortVersionedName:  GorstakOS 0.0.2
     bootloaderEntryName: GorstakOS
     productUrl:          https://github.com/Gorstaks/GorstakOS
     supportUrl:          https://github.com/Gorstaks/GorstakOS/issues
