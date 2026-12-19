@@ -26,13 +26,15 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
 fi
 echo "Testing live boot with $accel acceleration"
 qemu-system-x86_64 -machine "q35,accel=$accel" -m 4096 -smp 2 \
-  -display none -monitor none -serial "file:$tmp/serial.log" -no-reboot \
+  -display none -monitor none -qmp "unix:$tmp/qmp,server=on,wait=off" \
+  -serial "file:$tmp/serial.log" -no-reboot \
   -cdrom "$iso" -kernel "$tmp/kernel" -initrd "$tmp/initramfs" \
   -append 'archisobasedir=arch archisolabel=GORSTAKOS console=ttyS0,115200 systemd.unit=graphical.target systemd.mask=serial-getty@ttyS0.service systemd.show_status=false gorstak.smoke=1' &
 pid=$!
 for ((i=0; i<1200; i++)); do
   if [[ -f $tmp/serial.log ]] && grep -q GORSTAK_SMOKE_OK "$tmp/serial.log"; then
-    echo "Live boot checks passed"; exit 0
+    python3 tests/check-display.py "$tmp/qmp" "$tmp/frame.ppm" "${RUNNER_TEMP:-$tmp}/live-desktop.png"
+    echo "Live boot and wallpaper checks passed"; exit 0
   fi
   if [[ -f $tmp/serial.log ]] && grep -q GORSTAK_SMOKE_FAIL "$tmp/serial.log"; then break; fi
   kill -0 "$pid" 2>/dev/null || break
