@@ -1,0 +1,11 @@
+[Unit]
+Description=Record live software before the desktop starts
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gorstak-live-baseline
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

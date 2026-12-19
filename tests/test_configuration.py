@@ -53,6 +53,19 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse({"ollama", "ollama-cuda", "ollama-rocm", "llama-cpp"} & names)
         self.assertRegex((ROOT / "VERSION").read_text().strip(), r"^\d+\.\d+\.\d+$")
 
+    def test_hardware_and_live_software_transfer(self):
+        settings = yaml.safe_load((ISO / "usr/share/gorstak-installer/settings.conf").read_text())
+        sequence = next(section["exec"] for section in settings["sequence"] if "exec" in section)
+        self.assertLess(sequence.index("shellprocess@preflight"), sequence.index("partition"))
+        self.assertLess(sequence.index("users"), sequence.index("shellprocess@transfer"))
+        self.assertLess(sequence.index("shellprocess@hardware"), sequence.index("shellprocess@initramfs"))
+        base = set(yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"])
+        live = {line.split("#")[0].strip() for line in (ROOT / "overlay/packages.base").read_text().splitlines()}
+        gpu = {"linux-firmware-amdgpu", "linux-firmware-radeon", "linux-firmware-nvidia"}
+        self.assertFalse((gpu | {"linux-firmware"}) & (base | live))
+        self.assertTrue({"linux-firmware-intel", "linux-firmware-realtek", "sof-firmware"} <= base & live)
+        self.assertFalse({"vulkan-intel", "vulkan-radeon", "vulkan-nouveau"} & base)
+
     def test_transaction_hooks_are_installed_only_on_target(self):
         self.assertFalse(list((ISO / "etc/pacman.d/hooks").glob("*.hook")))
         hooks = ROOT / "overlay/target-hooks"

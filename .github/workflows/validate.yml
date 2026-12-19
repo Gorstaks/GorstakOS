@@ -13,3 +13,4 @@ jobs:
           sudo apt-get install -y python3-yaml
           /usr/bin/python3 -m unittest discover -s tests
           bash tests/update-guard.sh
+          bash tests/gpu-firmware.sh

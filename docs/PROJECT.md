@@ -13,6 +13,21 @@ groups are installed by the pacman packages module during the installation.
 No AI models or optional applications are bundled. Changing the live package
 list does not change the target list automatically.
 
+The live baseline service records installed packages before the desktop starts.
+Calamares checks new foreign package archives before partitioning, then installs
+new explicit repository packages and retained foreign archives into the target.
+Pamac is configured to retain built packages. Flatpak apps, when available,
+are reinstalled from their original remotes in the corresponding scope.
+Application data and settings are outside this transfer. Missing archives or
+unavailable repositories can prevent transfer.
+
+The live image includes system and network firmware and Mesa for generic
+graphics. Intel's firmware package also covers non-graphics hardware. During
+installation, PCI display devices determine which AMD or NVIDIA firmware
+packages are downloaded. The target runs chwd to configure graphics drivers
+before rebuilding the initramfs. Native display output on some devices requires
+vendor firmware, so generic live graphics support varies by hardware.
+
 The live image retains Firefox, Pamac, Calamares and their desktop dependencies.
 It uses a RAM-backed writable layer. The live kernel has bcachefs support;
 the default installed system includes a separate LTS fallback kernel.
@@ -74,6 +89,9 @@ modules and Calamares library dependencies. Before publishing, QEMU boots the
 live kernel and initramfs from the ISO and checks NetworkManager, greetd,
 Firefox, Pamac and Calamares. The test bypasses the bootloader and does not
 perform a disk installation or interact with the graphical applications.
+GPU selection has fixture tests. Live-to-target software transfer and hardware
+configuration still need an end-to-end installation test on representative
+hardware.
 
 Hardware and VM testing remains necessary for UEFI and BIOS, alongside Windows,
 encrypted roots, bcachefs and Btrfs, offline failure, optional package selection,

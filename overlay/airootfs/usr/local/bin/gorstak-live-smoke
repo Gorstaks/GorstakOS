@@ -6,6 +6,11 @@ for service in NetworkManager.service greetd.service; do
   systemctl is-active --quiet "$service" || fail "$service is inactive"
 done
 echo GORSTAK_SMOKE_SERVICES_OK
+[[ -f /run/gorstak-live/ready ]] || fail "live software baseline missing"
+for script in gorstak-transfer-software gorstak-install-hardware; do
+  [[ -x /usr/local/bin/$script ]] || fail "$script not executable"
+done
+/usr/local/bin/gorstak-transfer-software --check || fail "live software preflight failed"
 command -v firefox >/dev/null || fail "firefox missing"
 MOZ_HEADLESS=1 timeout 20 firefox --version >/dev/null 2>&1 || fail "firefox failed"
 for program in pamac-manager calamares; do

@@ -33,5 +33,5 @@ fi
 # No Btrfs root -> no snapshot boot entries
 [ "$(findmnt -no FSTYPE /)" = btrfs ] || systemctl disable grub-btrfsd.service 2>/dev/null
 
-rm -f /usr/local/bin/gorstak-install-target /usr/local/bin/gorstak-install-finish
+rm -f /usr/local/bin/gorstak-install-target /usr/local/bin/gorstak-install-finish /usr/local/bin/gorstak-install-hardware /usr/local/bin/gorstak-transfer-software
 exit 0

@@ -12,8 +12,11 @@ flock -n 9 || { log "Maintenance is busy; retrying on the next timer"; exit 1; }
 [[ ! -e /var/lib/gorstak/hwsetup-done ]] || exit 0
 
 # chwd may install driver packages. Do not mark setup complete on failure.
-log "Configuring graphics drivers"
-chwd --autoconfigure
+if [[ ! -e /var/lib/gorstak/chwd-configured ]]; then
+  log "Configuring graphics drivers"
+  chwd --autoconfigure
+  touch /var/lib/gorstak/chwd-configured
+fi
 if grep -q '^vendor_id.*GenuineIntel' /proc/cpuinfo; then
   systemctl enable --now thermald.service || log "Could not start thermald"
 fi

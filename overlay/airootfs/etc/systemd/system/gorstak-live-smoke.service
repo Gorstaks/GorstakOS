@@ -1,7 +1,8 @@
 [Unit]
 Description=Verify live system during automated ISO boot tests
 ConditionKernelCommandLine=gorstak.smoke=1
-After=NetworkManager.service greetd.service
+After=NetworkManager.service greetd.service gorstak-live-baseline.service
+Requires=gorstak-live-baseline.service
 
 [Service]
 Type=oneshot

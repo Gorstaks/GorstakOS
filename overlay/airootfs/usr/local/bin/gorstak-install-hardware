@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source /usr/local/lib/gorstak/gpu-firmware.sh
+mapfile -t firmware < <(gorstak_gpu_firmware)
+if (( ${#firmware[@]} )); then
+  pacman -S --needed --noconfirm "${firmware[@]}"
+fi
+chwd --autoconfigure
+install -d /var/lib/gorstak
+touch /var/lib/gorstak/chwd-configured

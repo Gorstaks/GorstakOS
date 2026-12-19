@@ -33,8 +33,13 @@ jobs:
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ $PUBLISH == true ]] && gh release view "v$version" >/dev/null 2>&1; then
-            echo "::error::Release v$version already exists. Bump VERSION first."
-            exit 1
+            if [[ $GITHUB_EVENT_NAME == push ]]; then
+              echo "Release v$version exists. Building an artifact without replacing it."
+              echo "PUBLISH=false" >> "$GITHUB_ENV"
+            else
+              echo "::error::Release v$version already exists."
+              exit 1
+            fi
           fi
       - name: Validate configuration
         run: |
@@ -42,6 +47,7 @@ jobs:
           sudo apt-get install -y python3-yaml
           /usr/bin/python3 -m unittest discover -s tests
           bash tests/update-guard.sh
+          bash tests/gpu-firmware.sh
       - name: Prepare hosted runner
         run: |
           # Hosted runners are ephemeral. Remove unused preinstalled SDKs for ISO workspace.

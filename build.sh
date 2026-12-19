@@ -139,7 +139,7 @@ mkdir -p "$TARGET/etc/greetd"
 cp "$PROFILE/airootfs/etc/greetd/config.installed.toml" "$TARGET/etc/greetd/config.toml"
 cp -a "$SRC/overlay/skel/." "$TARGET/etc/skel/"
 for file in "$PROFILE/airootfs/usr/local/bin"/gorstak-*; do
-  case ${file##*/} in gorstak-installer|gorstak-deploy-overlay) continue ;; esac
+  case ${file##*/} in gorstak-installer|gorstak-deploy-overlay|gorstak-live-*) continue ;; esac
   cp -a "$file" "$TARGET/usr/local/bin/"
 done
 cp -a "$PROFILE/airootfs/usr/local/lib" "$TARGET/usr/local/"
@@ -192,6 +192,7 @@ ln -sf /usr/lib/systemd/system/fwupd-refresh.timer    "$SYS/timers.target.wants/
 # Graphical login via greetd (live config auto-logs into the desktop)
 ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
 ln -sf /etc/systemd/system/gorstak-live-smoke.service "$SYS/multi-user.target.wants/gorstak-live-smoke.service"
+ln -sf /etc/systemd/system/gorstak-live-baseline.service "$SYS/multi-user.target.wants/gorstak-live-baseline.service"
 # NOTE: gorstak-update.timer, gorstak-reboot.timer, gorstak-firmware-update.timer and
 #       gorstak-hwsetup.service are intentionally NOT enabled
 #       on the live ISO. The installer enables them on the installed system.
@@ -200,6 +201,7 @@ ln -sf /etc/systemd/system/gorstak-live-smoke.service "$SYS/multi-user.target.wa
 cat >> "$PROFILE/profiledef.sh" <<'EOF'
 file_permissions+=(
   ["/usr/local/bin/gorstak-live-smoke"]="0:0:755"
+  ["/usr/local/bin/gorstak-live-baseline"]="0:0:755"
   ["/usr/local/bin/gorstak-update"]="0:0:755"
   ["/usr/local/bin/gorstak-check-updates"]="0:0:755"
   ["/usr/local/bin/gorstak-update-notify"]="0:0:755"
@@ -213,6 +215,8 @@ file_permissions+=(
   ["/usr/local/bin/gorstak-deploy-overlay"]="0:0:755"
   ["/usr/local/bin/gorstak-install-target"]="0:0:755"
   ["/usr/local/bin/gorstak-install-finish"]="0:0:755"
+  ["/usr/local/bin/gorstak-install-hardware"]="0:0:755"
+  ["/usr/local/bin/gorstak-transfer-software"]="0:0:755"
   ["/usr/local/bin/gorstak-start-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-power-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-lock"]="0:0:755"

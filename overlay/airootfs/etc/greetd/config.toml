@@ -8,5 +8,5 @@ command = "tuigreet --time --remember --remember-session --cmd labwc --sessions 
 user = "greeter"
 
 [initial_session]
-command = "labwc"
+command = "env WLR_RENDERER_ALLOW_SOFTWARE=1 labwc"
 user = "live"

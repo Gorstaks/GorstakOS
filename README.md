@@ -13,11 +13,19 @@ or start **Install GorstakOS**. Changes made to the live session are temporary
 and normally disappear on reboot. The writable live layer uses RAM, so large
 downloads can exhaust it. Install to disk for persistent use.
 
+The installer also transfers applications explicitly installed in the live
+session with Add/Remove Software. Repository packages are downloaded again.
+Pamac retains built AUR packages for transfer. If a required archive is missing,
+the installer checks for it before partitioning. Flatpak applications are
+reinstalled from their original remotes when Flatpak is available. Application
+settings and personal files are not transferred.
+
 ## Network installation
 
 Connect to the internet before starting Calamares. The installer downloads the
 target system from Arch, CachyOS and Chaotic-AUR repositories. It does not copy
-the live desktop onto the disk. In **Optional software**, select any of VLC,
+the live desktop onto the disk. Live application selections are transferred
+separately. In **Optional software**, select any of VLC,
 GIMP, Chromium, LibreOffice, OBS Studio, Ollama or llama.cpp. All are unchecked
 by default. Optional Ollama GPU packages can be large and require compatible
 hardware and drivers. AI model files are downloaded separately.
@@ -25,6 +33,12 @@ hardware and drivers. AI model files are downloaded separately.
 The base installation includes the desktop, Firefox, Pamac and system tools.
 The installed system also includes the LTS kernel as a fallback. Network
 availability and current repository packages are required throughout installation.
+
+The live image includes system and network firmware, Mesa and generic graphics
+support. During installation, hardware detection selects GPU firmware and
+configures the appropriate Intel, AMD or NVIDIA drivers with chwd. Intel's
+firmware package also contains non-graphics firmware and is included live.
+Some GPUs require vendor firmware even for native display output.
 
 ## Updates and recovery
 
