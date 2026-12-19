@@ -70,8 +70,10 @@ and `pacman-contrib`.
 
 GitHub Actions validates shell syntax, YAML, XML, JSON and update guard logic.
 The ISO build checks the Pamac executable and its libraries, bcachefs kernel
-modules and Calamares library dependencies. A successful build does not verify
-booting or installation.
+modules and Calamares library dependencies. Before publishing, QEMU boots the
+live kernel and initramfs from the ISO and checks NetworkManager, greetd,
+Firefox, Pamac and Calamares. The test bypasses the bootloader and does not
+perform a disk installation or interact with the graphical applications.
 
 Hardware and VM testing remains necessary for UEFI and BIOS, alongside Windows,
 encrypted roots, bcachefs and Btrfs, offline failure, optional package selection,

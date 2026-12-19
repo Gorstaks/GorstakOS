@@ -67,9 +67,12 @@ The ISO is written to a timestamped directory under `out/`. The default live
 edition omits rescue tools and the second kernel. Set `GORSTAK_EDITION=full`
 inside the container to include the LTS kernel in the live image too.
 
-The [ISO workflow](.github/workflows/build-iso.yml) runs when `VERSION` changes
-on main. It can also be started manually from Actions. Manual runs publish only
-when requested. Releases never overwrite an existing version. The workflow
+The [ISO workflow](.github/workflows/build-iso.yml) runs when the version,
+build configuration, overlay or tests change on main. It can also be started
+manually from Actions. Manual runs publish only when requested. An existing
+release is never overwritten. The workflow boots the live system in QEMU
+before publishing and checks the login service, networking, application
+libraries and installer modules. The workflow
 reports the actual ISO size and splits downloads if the image reaches 2 GB.
 To reassemble split files, concatenate the numbered parts in order and verify
 the published SHA-256 checksum.
