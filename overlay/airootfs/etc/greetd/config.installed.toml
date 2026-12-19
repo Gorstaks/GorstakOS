@@ -1,8 +1,8 @@
 # INSTALLED system config: login screen, no auto-login.
-# Wayland sessions (labwc) and X11 sessions (Openbox) both appear in the menu.
+# Only Wayland sessions appear in the menu.
 [terminal]
 vt = 1
 
 [default_session]
-command = "tuigreet --time --remember --remember-session --cmd labwc --sessions /usr/share/wayland-sessions:/usr/share/xsessions"
+command = "tuigreet --time --remember --remember-session --cmd labwc --sessions /usr/share/wayland-sessions"
 user = "greeter"

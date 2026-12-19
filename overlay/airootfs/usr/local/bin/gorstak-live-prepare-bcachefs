@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Only run when the user explicitly chooses the bcachefs installer.
+set -euo pipefail
+export LC_ALL=C
+[[ $EUID == 0 ]] || { echo "Root required" >&2; exit 1; }
+trap 'echo "bcachefs preparation failed."; read -r -p "Press Enter to close." _ || true' ERR
+rm -f /run/gorstak-bcachefs-ready
+[[ -f /usr/lib/modules/$(uname -r)/pkgbase ]] ||
+  { echo "The running kernel modules are no longer available." >&2; exit 1; }
+echo "Preparing optional bcachefs support. This may update live-session packages."
+db=$(mktemp -d /run/gorstak-bcachefs-db.XXXXXXXX)
+trap 'rm -rf -- "$db"' EXIT
+mkdir -p "$db/local"
+cp /var/lib/pacman/local/ALPM_DB_VERSION "$db/local/"
+pacman -Qq | sort -u > "$db/before-all"
+pacman -Qqe | sort -u > "$db/before-explicit"
+pacman --dbpath "$db" -Sy --noconfirm
+kernel=$(pacman -Q linux-cachyos | awk '{print $2}')
+remote_kernel=$(pacman --dbpath "$db" -Si linux-cachyos | awk -F ' *: *' '$1 == "Version" {print $2; exit}')
+remote_headers=$(pacman --dbpath "$db" -Si linux-cachyos-headers | awk -F ' *: *' '$1 == "Version" {print $2; exit}')
+if [[ -z $kernel || $kernel != "$remote_kernel" || $kernel != "$remote_headers" ]]; then
+  echo "The available headers do not match this live kernel. Use the standard installer or a newer ISO." >&2
+  read -r -p "Press Enter to close." _ || true
+  exit 1
+fi
+pacman -Syu --needed --noconfirm linux-cachyos-headers bcachefs-dkms bcachefs-tools
+[[ $(pacman -Q linux-cachyos | awk '{print $2}') == "$kernel" ]] ||
+  { echo "The kernel changed during the update. Use the standard installer." >&2; exit 1; }
+modprobe bcachefs
+if [[ -f /run/gorstak-live/ready ]]; then
+  # Keep installer-only packages out of the user's software selections.
+  pacman -Qq | sort -u > "$db/after-all"
+  pacman -Qqe | sort -u > "$db/after-explicit"
+  for list in all explicit; do
+    comm -13 "$db/before-$list" "$db/after-$list" |
+      cat "/run/gorstak-live/$list" - | sort -u > "$db/baseline-$list"
+    cp "$db/baseline-$list" "/run/gorstak-live/$list"
+  done
+fi
+touch /run/gorstak-bcachefs-ready
+echo "bcachefs is ready."

@@ -11,6 +11,13 @@ if ! curl --connect-timeout 10 --max-time 20 --fail --silent --show-error \
   notify-send -u critical "Installer" "Connect to the internet before starting the network installation."
   exit 1
 fi
+if [[ ${1:-} == --bcachefs ]]; then
+  foot -- sudo /usr/local/bin/gorstak-live-prepare-bcachefs
+  if [[ ! -f /run/gorstak-bcachefs-ready ]]; then
+    notify-send -u critical "Installer" "bcachefs support could not be prepared. Use the standard installer or a newer ISO."
+    exit 1
+  fi
+fi
 sudo /bin/sh -s "$SRC" <<'EOF'
 set -e
 SRC=$1

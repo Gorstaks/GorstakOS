@@ -3,7 +3,6 @@ base
 amd-ucode
 intel-ucode
 arch-install-scripts
-bcachefs-tools
 btrfs-progs
 cryptsetup
 dosfstools

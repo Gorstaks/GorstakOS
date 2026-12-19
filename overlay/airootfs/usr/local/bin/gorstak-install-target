@@ -3,6 +3,20 @@
 set -euo pipefail
 echo "[gorstak-install] Configuring the network-installed system"
 passwd -l root
+filesystems=$(findmnt -rn -R -o FSTYPE /)
+if grep -Fxq bcachefs <<< "$filesystems"; then
+  echo "[gorstak-install] Installing bcachefs support for the selected filesystem"
+  pacman -S --needed --noconfirm linux-cachyos-headers linux-cachyos-lts-headers bcachefs-dkms bcachefs-tools
+  for directory in /usr/lib/modules/*; do
+    [[ -f $directory/pkgbase ]] || continue
+    case $(cat "$directory/pkgbase") in
+      linux-cachyos|linux-cachyos-lts)
+        [[ -n $(find "$directory" -name 'bcachefs.ko*' -print -quit) ]] ||
+          { echo "bcachefs module missing for ${directory##*/}" >&2; exit 1; }
+        ;;
+    esac
+  done
+fi
 if [[ -f /etc/pamac.conf ]]; then
   sed -i -e 's/^#EnableAUR/EnableAUR/' -e 's/^#EnableFlatpak/EnableFlatpak/' /etc/pamac.conf
 fi

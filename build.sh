@@ -49,6 +49,9 @@ pacman-key --populate
 mapfile -t target_packages < <(sed -n 's/^  - //p' "$SRC/overlay/airootfs/usr/share/gorstak-installer/modules/pacstrap.conf")
 [[ ${#target_packages[@]} -gt 0 ]] || { echo "Target package list is empty"; exit 1; }
 pacman -Sp --noconfirm --print-format '%n' "${target_packages[@]}" >/dev/null
+pacman -Sp --noconfirm --print-format '%n' \
+  linux-cachyos-headers linux-cachyos-lts-headers bcachefs-dkms bcachefs-tools \
+  linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia >/dev/null
 while read -r pkg; do
   pacman -Si "$pkg" >/dev/null || { echo "Missing optional package: $pkg"; exit 1; }
 done < <(sed -n 's/^    - //p' "$SRC/overlay/airootfs/usr/share/gorstak-installer/modules/netinstall.yaml")
@@ -144,7 +147,8 @@ for file in "$PROFILE/airootfs/usr/local/bin"/gorstak-*; do
 done
 cp -a "$PROFILE/airootfs/usr/local/lib" "$TARGET/usr/local/"
 for file in "$PROFILE/airootfs/usr/local/share/applications"/*.desktop; do
-  [ "${file##*/}" = gorstak-installer.desktop ] || cp -a "$file" "$TARGET/usr/local/share/applications/"
+  case ${file##*/} in gorstak-installer*.desktop) continue ;; esac
+  cp -a "$file" "$TARGET/usr/local/share/applications/"
 done
 cp -a "$WP" "$TARGET/usr/share/backgrounds/"
 cp -a "$PROFILE/airootfs/usr/share/pixmaps/gorstakos.png" "$TARGET/usr/share/pixmaps/"
@@ -217,6 +221,7 @@ file_permissions+=(
   ["/usr/local/bin/gorstak-install-finish"]="0:0:755"
   ["/usr/local/bin/gorstak-install-hardware"]="0:0:755"
   ["/usr/local/bin/gorstak-transfer-software"]="0:0:755"
+  ["/usr/local/bin/gorstak-live-prepare-bcachefs"]="0:0:755"
   ["/usr/local/bin/gorstak-start-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-power-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-lock"]="0:0:755"
@@ -250,21 +255,17 @@ mkdir "$OUT"
 echo "==> Building ISO"
 mkarchiso -v -w "$WORKDIR" -o "$OUT" "$PROFILE"
 
-# The installer formats and mounts bcachefs, so each included kernel needs its driver.
+# Optional DKMS drivers are downloaded by the installer, not built into the ISO.
 missing=0
-kernel_count=0
-for d in "$WORKDIR"/x86_64/airootfs/usr/lib/modules/*/; do
-  [ -f "$d/pkgbase" ] || continue
-  kernel_count=$((kernel_count + 1))
-  if [ -n "$(find "$d" -name 'bcachefs.ko*' -print -quit)" ]; then
-    echo "==> bcachefs driver OK for $(basename "$d")"
-  else
-    echo "==> ERROR: bcachefs driver was not built for kernel $(basename "$d")"; missing=1
-  fi
-done
-[ "$kernel_count" -gt 0 ] || { echo "==> ERROR: no installed kernels found"; missing=1; }
 # The installer must be able to load all of its libraries.
 AIR="$WORKDIR/x86_64/airootfs"
+installed=$(arch-chroot "$AIR" pacman -Qq)
+for pkg in openbox xorg-server xorg-xinit linux-cachyos-headers bcachefs-dkms bcachefs-tools \
+           linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia; do
+  if grep -Fxq "$pkg" <<< "$installed"; then
+    echo "==> ERROR: optional package $pkg was included in the live image"; missing=1
+  fi
+done
 for module in pacstrap netinstall packages; do
   [ -d "$AIR/usr/lib/calamares/modules/$module" ] ||
     { echo "==> ERROR: Calamares module $module is missing"; missing=1; }

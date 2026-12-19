@@ -66,6 +66,29 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue({"linux-firmware-intel", "linux-firmware-realtek", "sof-firmware"} <= base & live)
         self.assertFalse({"vulkan-intel", "vulkan-radeon", "vulkan-nouveau"} & base)
 
+    def test_wayland_only_and_optional_live_drivers(self):
+        packages = set()
+        for file in ("packages.base", "packages.extra"):
+            packages.update(line.split("#")[0].strip() for line in (ROOT / "overlay" / file).read_text().splitlines())
+        optional = {"openbox", "xorg-server", "xorg-xinit", "linux-cachyos-headers",
+                    "bcachefs-dkms", "bcachefs-tools"}
+        self.assertFalse(optional & packages)
+        base = set(yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"])
+        self.assertFalse({"openbox", "xorg-server", "xorg-xinit"} & base)
+        self.assertFalse({"linux-cachyos-headers", "linux-cachyos-lts-headers",
+                          "bcachefs-dkms", "bcachefs-tools"} & base)
+        self.assertIn("labwc", packages & base)
+        self.assertIn("xorg-xwayland", packages & base)
+        for name in ("config.toml", "config.installed.toml"):
+            config = (ISO / "etc/greetd" / name).read_text()
+            self.assertNotIn("/usr/share/xsessions", config)
+
+    def test_release_branding_matches_version(self):
+        version = (ROOT / "VERSION").read_text().strip()
+        branding = (ISO / "usr/share/gorstak-installer/branding/gorstakos/branding.desc").read_text()
+        self.assertIn(f"version:             {version}", branding)
+        self.assertIn(f"Preview {version}", (ROOT / "README.md").read_text())
+
     def test_transaction_hooks_are_installed_only_on_target(self):
         self.assertFalse(list((ISO / "etc/pacman.d/hooks").glob("*.hook")))
         hooks = ROOT / "overlay/target-hooks"

@@ -3,7 +3,7 @@
 An Arch-based rolling desktop with CachyOS kernels, a lightweight labwc session,
 Firefox, Add/Remove Software and a Calamares network installer.
 
-**Preview 0.0.2.** Test installation and recovery in a VM and back up your data
+**Preview 0.0.3.** Test installation and recovery in a VM and back up your data
 before installing on hardware.
 
 ## Live session
@@ -19,6 +19,14 @@ Pamac retains built AUR packages for transfer. If a required archive is missing,
 the installer checks for it before partitioning. Flatpak applications are
 reinstalled from their original remotes when Flatpak is available. Application
 settings and personal files are not transferred.
+
+Labwc is the only desktop session. Xwayland supports older X11 applications
+inside the Wayland desktop.
+
+For bcachefs installation, choose **Install GorstakOS with bcachefs**.
+This downloads kernel headers, the bcachefs driver and tools on demand.
+The preparation may update live-session packages. It stops if matching kernel
+headers are unavailable. The standard installer needs no live DKMS driver.
 
 ## Network installation
 

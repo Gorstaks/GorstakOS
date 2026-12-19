@@ -28,9 +28,11 @@ packages are downloaded. The target runs chwd to configure graphics drivers
 before rebuilding the initramfs. Native display output on some devices requires
 vendor firmware, so generic live graphics support varies by hardware.
 
-The live image retains Firefox, Pamac, Calamares and their desktop dependencies.
-It uses a RAM-backed writable layer. The live kernel has bcachefs support;
-the default installed system includes a separate LTS fallback kernel.
+The live image retains Firefox, Pamac, Calamares and their Wayland desktop
+dependencies. Xwayland supports older applications. The writable live layer
+uses RAM. The optional bcachefs installer downloads matching headers, builds
+the driver and loads it before launching Calamares. The installed system
+includes a separate LTS kernel.
 
 ## Audit findings and changes
 
@@ -84,8 +86,9 @@ and `pacman-contrib`.
 ## Validation
 
 GitHub Actions validates shell syntax, YAML, XML, JSON and update guard logic.
-The ISO build checks the Pamac executable and its libraries, bcachefs kernel
-modules and Calamares library dependencies. Before publishing, QEMU boots the
+The ISO build checks the Pamac executable and its libraries, excludes optional
+live drivers and Xorg desktop packages, and checks Calamares library dependencies.
+Before publishing, QEMU boots the
 live kernel and initramfs from the ISO and checks NetworkManager, greetd,
 Firefox, Pamac and Calamares. The test bypasses the bootloader and does not
 perform a disk installation or interact with the graphical applications.

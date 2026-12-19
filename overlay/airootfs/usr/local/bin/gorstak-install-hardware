@@ -6,5 +6,20 @@ if (( ${#firmware[@]} )); then
   pacman -S --needed --noconfirm "${firmware[@]}"
 fi
 chwd --autoconfigure
+packages=$(pacman -Qq)
+if grep -Eq '^nvidia.*-dkms$' <<< "$packages"; then
+  # DKMS graphics modules need headers for both installed kernels.
+  pacman -S --needed --noconfirm linux-cachyos-headers linux-cachyos-lts-headers
+  for directory in /usr/lib/modules/*; do
+    [[ -f $directory/pkgbase ]] || continue
+    case $(cat "$directory/pkgbase") in
+      linux-cachyos|linux-cachyos-lts)
+        dkms autoinstall -k "${directory##*/}"
+        modinfo -k "${directory##*/}" nvidia >/dev/null ||
+          { echo "NVIDIA module missing for ${directory##*/}" >&2; exit 1; }
+        ;;
+    esac
+  done
+fi
 install -d /var/lib/gorstak
 touch /var/lib/gorstak/chwd-configured

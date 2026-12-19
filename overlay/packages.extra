@@ -1,12 +1,8 @@
 # Live desktop and Calamares. The installed system is downloaded separately
 # using the package list in the Calamares pacstrap configuration.
 linux-cachyos
-linux-cachyos-headers
-bcachefs-dkms
 cachyos-keyring
 cachyos-mirrorlist
-cachyos-v3-mirrorlist
-cachyos-v4-mirrorlist
 chaotic-keyring
 chaotic-mirrorlist
 cachyos-calamares
@@ -17,10 +13,7 @@ pamac-aur
 curl
 pacman-contrib
 labwc
-openbox
 xorg-xwayland
-xorg-server
-xorg-xinit
 greetd
 greetd-tuigreet
 foot
