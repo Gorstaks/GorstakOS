@@ -12,6 +12,16 @@ MODULES = ISO / "usr/share/gorstak-installer/modules"
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_live_session_defaults(self):
+        greetd = ISO / "etc/greetd"
+        initial = (greetd / "config.toml").read_text().split("[initial_session]")[1]
+        self.assertIn('command = "labwc"', initial)
+        startup = (ROOT / "overlay/skel/.config/labwc/autostart").read_text()
+        self.assertNotIn("gorstak-update-notify", startup.split('if [ "$USER" != live ]')[0])
+        updater = (ISO / "usr/local/bin/gorstak-firmware-update").read_text()
+        guard = updater.index("if [[ -d /run/archiso ]]")
+        self.assertIn("exit 0", updater[guard:updater.index("fwupdmgr refresh")])
+
     def test_shell_syntax(self):
         scripts = [ROOT / "build.sh", *ROOT.glob("tests/*.sh")]
         scripts += list((ISO / "usr/local/bin").glob("gorstak-*"))
