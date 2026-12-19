@@ -91,8 +91,12 @@ jobs:
           size=$(stat -c %s "$name")
           echo "ISO size: $size bytes"
           echo "ISO size: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          if (( size >= 1000000000 )); then
+            echo "::warning::Slim ISO needs to shrink by $((size - 999999999)) bytes to get below 1 GB."
+            echo "Above the slim ISO target by $((size - 999999999)) bytes." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if (( size >= 2000000000 )); then
-            echo "::warning::ISO exceeds the 2 GB target; publishing split parts."
+            echo "::warning::ISO requires split download parts."
             split -b 1900M -d -a 3 "$name" "$name."
             expected=$(cut -d' ' -f1 "$name.sha256")
             actual=$(cat "$name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)

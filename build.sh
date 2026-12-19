@@ -250,6 +250,15 @@ sed -i "0,/^\[cachyos\]/s||[gorstak-local]\nSigLevel = Required DatabaseOptional
 grep -q '^\[gorstak-local\]' "$PROFILE/pacman.conf" || { echo "==> ERROR: local repo not added"; exit 1; }
 
 # --- Build ---------------------------------------------------------------------
+if [[ ${GORSTAK_EDITION:-slim} == slim ]]; then
+  # Apply only to image assembly, after copying the runtime pacman.conf.
+  sed -i '/^\[options\]$/a NoExtract = usr/share/man/* usr/share/info/* usr/share/doc/* !usr/share/doc/*/COPYING* !usr/share/doc/*/LICENSE*' "$PROFILE/pacman.conf"
+  cat >> "$PROFILE/profiledef.sh" <<'EOF'
+
+airootfs_image_type="squashfs"
+airootfs_image_tool_options=(-comp xz -b 1M -Xbcj x86 -noappend)
+EOF
+fi
 mkdir -p "$SRC/out"
 mkdir "$OUT"
 echo "==> Building ISO"
@@ -259,6 +268,14 @@ mkarchiso -v -w "$WORKDIR" -o "$OUT" "$PROFILE"
 missing=0
 # The installer must be able to load all of its libraries.
 AIR="$WORKDIR/x86_64/airootfs"
+echo "==> Largest build components (bytes, before ISO packaging)"
+if [[ -d $WORKDIR/iso ]]; then
+  du -ab "$WORKDIR/iso" | sort -nr | sed -n '1,25p'
+fi
+echo "==> Largest live directories (uncompressed bytes)"
+du -b --max-depth=2 "$AIR/usr" | sort -nr | sed -n '1,35p'
+echo "==> Largest individual live files (bytes)"
+find "$AIR/usr" -type f -printf '%s %p\n' | sort -nr | sed -n '1,30p'
 installed=$(arch-chroot "$AIR" pacman -Qq)
 for pkg in openbox xorg-server xorg-xinit linux-cachyos-headers bcachefs-dkms bcachefs-tools \
            linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia; do
