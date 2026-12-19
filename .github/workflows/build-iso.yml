@@ -61,6 +61,9 @@ jobs:
             -v "$RUNNER_TEMP/gorstak-work:/build-work" \
             -e GORSTAK_WORKDIR=/build-work/archiso-work \
             archlinux:latest bash /work/build.sh
+          # mkarchiso runs as root inside the container. The runner must own
+          # the output directory to rename the ISO in the release step.
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE/out"
       - name: Boot the live system before publishing
         run: |
           sudo apt-get update -qq
