@@ -5,6 +5,12 @@
 # UEFI updates are staged for the next boot; we set the reboot flag so gorstak-reboot.timer applies them.
 set -uo pipefail
 
+# Also protect direct invocations outside the installed system's timer.
+if [[ -d /run/archiso ]]; then
+  echo "Skipping firmware updates on live media."
+  exit 0
+fi
+
 for ps in /sys/class/power_supply/*; do
   [ "$(cat "$ps/type" 2>/dev/null)" = Mains ] || continue
   if [ "$(cat "$ps/online" 2>/dev/null)" = 0 ]; then

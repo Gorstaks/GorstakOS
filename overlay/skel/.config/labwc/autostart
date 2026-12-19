@@ -8,9 +8,9 @@ lxqt-policykit-agent >/dev/null 2>&1 &
 nm-applet --indicator >/dev/null 2>&1 &
 blueman-applet >/dev/null 2>&1 &
 xdg-user-dirs-update >/dev/null 2>&1
-gorstak-update-notify >/dev/null 2>&1 &
 
 # Lock the screen after 10 minutes idle and before sleep (not in the live session)
 if [ "$USER" != live ]; then
+  gorstak-update-notify >/dev/null 2>&1 &
   swayidle -w timeout 600 'gorstak-lock' before-sleep 'gorstak-lock' >/dev/null 2>&1 &
 fi
