@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry first-boot hardware setup outside the login path
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=10min
+Unit=gorstak-hwsetup.service
+
+[Install]
+WantedBy=timers.target

@@ -17,7 +17,7 @@ Presentation {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
-                text: "This takes a few minutes.\n\nAfter the first boot, GorstakOS sets up the best packages for your CPU\nand the right graphics driver, then keeps itself up to date automatically."
+                text: "This takes a few minutes.\n\nAfter the first boot, GorstakOS configures graphics drivers in the background\nand checks for system updates."
                 color: "#c9d4df"; font.pixelSize: 16
             }
         }

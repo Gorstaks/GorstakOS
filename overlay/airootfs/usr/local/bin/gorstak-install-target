@@ -1,101 +1,15 @@
 #!/bin/bash
-# Run by the installer INSIDE the newly installed system (chroot), right after the
-# live image has been copied to disk. Turns the live copy into a normal installed system.
-set -u
-log() { echo "[gorstak-install] $*"; }
-
-# --- 1. Live-ISO-only files (archiso releng + GorstakOS live session) -------------
-log "Removing live-session settings"
-rm -f  /etc/systemd/system/getty@tty1.service.d/autologin.conf          # root autologin on tty1
-rm -f  /etc/ssh/sshd_config.d/10-archiso.conf                          # allows empty root password over SSH
-rm -f  /etc/systemd/journald.conf.d/volatile-storage.conf               # logs only in RAM
-rm -f  /etc/systemd/logind.conf.d/do-not-suspend.conf
-rm -f  /etc/systemd/resolved.conf.d/archiso.conf
-rm -f  /etc/systemd/network/20-ethernet.network /etc/systemd/network/20-wlan.network /etc/systemd/network/20-wwan.network
-rm -f  /etc/systemd/system-generators/systemd-gpt-auto-generator
-# systemd-networkd isn't used (NetworkManager is); its wait-online would stall boot for 2 minutes
-rm -f  /etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service
-rm -rf /etc/systemd/system/systemd-networkd-wait-online.service.d
-rm -f  /etc/mkinitcpio.conf.d/archiso.conf
-rm -f  /etc/motd
-find /etc/systemd/system \( -name 'pacman-init.service' -o -name 'choose-mirror.service' \
-     -o -name 'livecd-*.service' -o -name 'etc-pacman.d-gnupg.mount' \) -delete
-rm -f  /root/.automated_script.sh /root/.zlogin
-rm -f  /usr/local/bin/Installation_guide /usr/local/bin/choose-mirror /usr/local/bin/livecd-sound
-rm -rf /usr/local/share/livecd-sound
-rm -f  /etc/sudoers.d/10-live /etc/tmpfiles.d/gorstak-live-home.conf
-cp -f  /etc/greetd/config.installed.toml /etc/greetd/config.toml          # login screen, no auto-login
-
-# Installer files (also hides the "Install GorstakOS" bar button)
-rm -f  /usr/local/bin/gorstak-installer /usr/local/share/applications/gorstak-installer.desktop
-rm -rf /usr/share/gorstak-installer
-
-# --- 2. Kernel ---------------------------------------------------------------------
-# archiso keeps the kernel outside the live image; the package's copy is in /usr/lib/modules.
-for d in /usr/lib/modules/*/; do
-  if [ -f "$d/pkgbase" ] && [ -f "$d/vmlinuz" ]; then
-    install -Dm644 "$d/vmlinuz" "/boot/vmlinuz-$(cat "$d/pkgbase")"
-    log "Installed kernel /boot/vmlinuz-$(cat "$d/pkgbase")"
-  fi
-done
-
-# --- 3. Package signing keys (the live ISO kept them in RAM) ------------------------
-log "Setting up the pacman keyring"
-rm -rf /etc/pacman.d/gnupg
-pacman-key --init
-pacman-key --populate
-
-# --- 4. Remove the installer and the live ISO's rescue tools ------------------------
-# The live ISO is based on Arch's rescue ISO. Its tools are not pushed onto the
-# installed system; users install what they want with Add/Remove Software.
-LIVE_ONLY=(
-  cachyos-calamares archinstall arch-install-scripts mkinitcpio-archiso mkinitcpio-nfs-utils
-  clonezilla partclone partimage fsarchiver ddrescue testdisk gpart fatresize
-  irssi lynx mc vim zsh grml-zsh-config tmux screen lftp pv
-  nmap tcpdump bind ldns ndisc6 darkhttpd dnsmasq dhcpcd iwd
-  openvpn openconnect vpnc pptpclient xl2tpd ppp wvdial modemmanager
-  nfs-utils open-iscsi nbd cloud-init brltty espeakup livecd-sounds gpm
-  memtest86+ memtest86+-efi edk2-shell refind syslinux b43-fwcutter
-  dmraid nilfs-utils jfsutils udftools sg3_utils sdparm mmc-utils lsscsi wireless_tools
-  openssh reflector
-)
-# VM guest tools stay only inside the matching virtual machine.
-virt=$(systemd-detect-virt 2>/dev/null || echo none)
-[ "$virt" = oracle ]    || LIVE_ONLY+=(virtualbox-guest-utils-nox)
-[ "$virt" = vmware ]    || LIVE_ONLY+=(open-vm-tools)
-[ "$virt" = microsoft ] || LIVE_ONLY+=(hyperv)
-case $virt in kvm|qemu) ;; *) LIVE_ONLY+=(qemu-guest-agent) ;; esac
-
-installed=$(pacman -Qq "${LIVE_ONLY[@]}" 2>/dev/null)
-if [ -n "$installed" ]; then
-  log "Removing live-ISO-only packages"
-  # shellcheck disable=SC2086
-  if ! pacman -Rns --noconfirm $installed; then
-    for p in $installed; do pacman -Rns --noconfirm "$p" >/dev/null 2>&1 || log "Kept $p (needed by another package)"; done
-  fi
-fi
-
-# Service links left behind by removed packages (ModemManager, VM tools, ...)
-find /etc/systemd/system -xtype l -delete
-
-# Software manager: allow AUR and Flatpak (Flathub is added on first boot, needs internet) (Chaotic-AUR already provides many prebuilt).
-[ -f /etc/pamac.conf ] && sed -i -e 's/^#EnableAUR/EnableAUR/' -e 's/^#CheckAURUpdates/CheckAURUpdates/' \
-  -e 's/^#EnableFlatpak/EnableFlatpak/' -e 's/^#CheckFlatpakUpdates/CheckFlatpakUpdates/' /etc/pamac.conf
-
-# --- 5. Security: root login locked; admin via sudo (wheel group) -------------------
+# Run inside the freshly downloaded target system by Calamares.
+set -euo pipefail
+echo "[gorstak-install] Configuring the network-installed system"
 passwd -l root
-
-# --- 6. Btrfs snapshots (snapper + snap-pac + grub-btrfs boot menu entries) ---------
-if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
-  log "Configuring snapper for /"
+if [[ -f /etc/pamac.conf ]]; then
+  sed -i -e 's/^#EnableAUR/EnableAUR/' -e 's/^#EnableFlatpak/EnableFlatpak/' /etc/pamac.conf
+fi
+if [[ $(findmnt -no FSTYPE /) == btrfs ]]; then
   if snapper --no-dbus -c root create-config /; then
     sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
-           -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
-           -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' \
-           /etc/snapper/configs/root
+      -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
+      -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' /etc/snapper/configs/root
   fi
-else
-  log "Root is not Btrfs; snapshots are not available"
 fi
-
-exit 0

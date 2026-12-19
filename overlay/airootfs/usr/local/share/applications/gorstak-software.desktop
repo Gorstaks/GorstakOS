@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Add/Remove Software
+Comment=Install and remove applications
+Exec=gorstak-software
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;

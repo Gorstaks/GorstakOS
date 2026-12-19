@@ -6,6 +6,7 @@ Type = Package
 Target = *
 
 [Action]
-Description = Taking a bcachefs snapshot of / before the update...
+Description = Taking a root snapshot on bcachefs before the transaction...
 When = PreTransaction
 Exec = /bin/bash /usr/local/bin/gorstak-snapshot
+AbortOnFail

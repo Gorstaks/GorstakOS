@@ -1,0 +1,58 @@
+import json
+import pathlib
+import subprocess
+import unittest
+import xml.etree.ElementTree as ET
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ISO = ROOT / "overlay/airootfs"
+MODULES = ISO / "usr/share/gorstak-installer/modules"
+
+
+class ConfigurationTests(unittest.TestCase):
+    def test_shell_syntax(self):
+        scripts = [ROOT / "build.sh", *ROOT.glob("tests/*.sh")]
+        scripts += list((ISO / "usr/local/bin").glob("gorstak-*"))
+        scripts += list((ISO / "usr/local/lib").rglob("*.sh"))
+        for script in scripts:
+            with self.subTest(script=script):
+                subprocess.run(["bash", "-n", str(script)], check=True)
+
+    def test_yaml_and_desktop_configs(self):
+        files = [ISO / "usr/share/gorstak-installer/settings.conf",
+                 *MODULES.glob("*.conf"), *MODULES.glob("*.yaml"),
+                 *(ROOT / ".github/workflows").glob("*.yml")]
+        for file in files:
+            with self.subTest(file=file):
+                yaml.safe_load(file.read_text(encoding="utf-8"))
+        for file in ROOT.glob("overlay/**/*.xml"):
+            ET.parse(file)
+        json.loads((ISO / "etc/firefox/policies/policies.json").read_text(encoding="utf-8"))
+
+    def test_network_install_and_optional_packages(self):
+        settings = yaml.safe_load((ISO / "usr/share/gorstak-installer/settings.conf").read_text())
+        sequence = [item for section in settings["sequence"] for values in section.values() for item in values]
+        self.assertIn("netinstall", sequence)
+        self.assertLess(sequence.index("pacstrap"), sequence.index("packages@online"))
+        self.assertNotIn("unpackfs", sequence)
+        base = yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"]
+        groups = yaml.safe_load((MODULES / "netinstall.yaml").read_text())
+        for group in groups:
+            self.assertFalse(group.get("selected", False))
+            for package in group["packages"]:
+                self.assertNotIn(package, base)
+        for package in ("vlc", "gimp", "chromium", "ollama"):
+            self.assertTrue(any(package in group["packages"] for group in groups))
+
+    def test_live_and_version(self):
+        packages = (ROOT / "overlay/packages.extra").read_text().splitlines()
+        names = {line.split("#")[0].strip() for line in packages}
+        self.assertTrue({"cachyos-calamares", "firefox", "pamac-aur"} <= names)
+        self.assertFalse({"ollama", "ollama-cuda", "ollama-rocm", "llama-cpp"} & names)
+        self.assertRegex((ROOT / "VERSION").read_text().strip(), r"^\d+\.\d+\.\d+$")
+
+
+if __name__ == "__main__":
+    unittest.main()

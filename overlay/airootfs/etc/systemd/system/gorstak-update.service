@@ -1,10 +1,11 @@
 [Unit]
-Description=GorstakOS automatic system update
+Description=Check for and safely schedule GorstakOS updates
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/gorstak-update
+ExecStart=/usr/local/bin/gorstak-check-updates
+TimeoutStartSec=2h
 Nice=10
 IOSchedulingClass=idle

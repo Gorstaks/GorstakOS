@@ -4,8 +4,12 @@
 set -euo pipefail
 SRC=/work
 PROFILE=/tmp/profile
-WORKDIR=/tmp/archiso-work
-OUT="$SRC/out"
+WORKDIR=${GORSTAK_WORKDIR:-/tmp/archiso-work}
+[[ $WORKDIR == /tmp/archiso-work || $WORKDIR == /build-work/archiso-work ]] ||
+  { echo "Unexpected work directory" >&2; exit 1; }
+VERSION=$(cat "$SRC/VERSION")
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid VERSION" >&2; exit 1; }
+OUT="$SRC/out/$VERSION-$(date -u +%Y%m%dT%H%M%SZ)"
 
 CACHYOS_KEY=F3B607488DB35A47
 CHAOTIC_KEY=3056513887B78AEB
@@ -41,13 +45,28 @@ pacman -Syu --noconfirm --needed --overwrite /etc/pacman.d/cachyos-mirrorlist \
 # Trust every packager key shipped in the archlinux, cachyos and chaotic keyrings.
 pacman-key --populate
 
+# Fail early if the rolling repositories no longer provide a target package.
+mapfile -t target_packages < <(sed -n 's/^  - //p' "$SRC/overlay/airootfs/usr/share/gorstak-installer/modules/pacstrap.conf")
+[[ ${#target_packages[@]} -gt 0 ]] || { echo "Target package list is empty"; exit 1; }
+pacman -Sp --noconfirm --print-format '%n' "${target_packages[@]}" >/dev/null
+while read -r pkg; do
+  pacman -Si "$pkg" >/dev/null || { echo "Missing optional package: $pkg"; exit 1; }
+done < <(sed -n 's/^    - //p' "$SRC/overlay/airootfs/usr/share/gorstak-installer/modules/netinstall.yaml")
+
 echo "==> Preparing profile from releng"
 rm -rf "$PROFILE" "$WORKDIR"
 cp -r /usr/share/archiso/configs/releng "$PROFILE"
 add_repos "$PROFILE/pacman.conf"
 
 # --- Packages -------------------------------------------------------------
-sed -i '/^linux$/d' "$PROFILE/packages.x86_64"     # replaced by linux-cachyos
+# Do not inherit the rescue ISO's large tool collection. Start from the
+# explicit boot base and add only the desktop and installer dependencies.
+cp "$SRC/overlay/packages.base" "$PROFILE/packages.x86_64"
+case ${GORSTAK_EDITION:-slim} in
+  slim) ;;
+  full) printf '\nlinux-cachyos-lts\nlinux-cachyos-lts-headers\n' >> "$PROFILE/packages.x86_64" ;;
+  *) echo "GORSTAK_EDITION must be slim or full" >&2; exit 1 ;;
+esac
 sed -e 's/\r$//' -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$SRC/overlay/packages.extra" \
   | grep -v '^$' >> "$PROFILE/packages.x86_64"
 sort -u -o "$PROFILE/packages.x86_64" "$PROFILE/packages.x86_64"
@@ -72,11 +91,12 @@ grep -rq 'archisolabel=%ARCHISO_LABEL%' "$PROFILE/syslinux" "$PROFILE/efiboot" \
 # --- Kernel parameters: turn on AppArmor (built into linux-cachyos, off by default) ---
 LSM='lsm=landlock,lockdown,yama,integrity,apparmor,bpf'
 grep -rl 'archisobasedir=%INSTALL_DIR%' "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" \
-  | xargs -r sed -i "s|archisobasedir=%INSTALL_DIR%|archisobasedir=%INSTALL_DIR% $LSM|g"
+  | xargs -r sed -i "s|archisobasedir=%INSTALL_DIR%|archisobasedir=%INSTALL_DIR% cow_spacesize=50% $LSM|g"
 
 # --- Branding / profiledef ------------------------------------------------
 sed -i \
   -e 's|^iso_name=.*|iso_name="gorstakos"|' \
+  -e "s|^iso_version=.*|iso_version=\"$VERSION\"|" \
   -e 's|^iso_label=.*|iso_label="GORSTAKOS"|' \
   -e 's|^iso_publisher=.*|iso_publisher="Gorstaks <https://github.com/Gorstaks/GorstakOS>"|' \
   -e 's|^iso_application=.*|iso_application="GorstakOS Live/Install Medium"|' \
@@ -104,6 +124,33 @@ magick -size 640x300 gradient:'#0f2027-#2c5364' \
   -font "$FONT_B" -pointsize 64 -fill white -gravity center -annotate +0-20 'GorstakOS' \
   -font "$FONT" -pointsize 22 -fill '#ffffffb0' -annotate +0+45 'Welcome to the installer' "$BR/welcome.png"
 cp "$BR/logo.png" "$PROFILE/airootfs/usr/share/pixmaps/gorstakos.png"
+
+# Stage the installed-system configuration for the network installer.
+TARGET="$PROFILE/airootfs/usr/share/gorstak-installer/target-overlay"
+mkdir -p "$TARGET/etc" "$TARGET/usr/local/bin" "$TARGET/usr/local/share/applications" \
+  "$TARGET/usr/share/backgrounds" "$TARGET/usr/share/pixmaps"
+for path in firefox scx_loader sysctl.d ufw zram-generator.conf hostname; do
+  cp -a "$PROFILE/airootfs/etc/$path" "$TARGET/etc/"
+done
+mkdir -p "$TARGET/etc/pacman.d" "$TARGET/etc/systemd/system"
+cp -a "$PROFILE/airootfs/etc/pacman.d/hooks" "$TARGET/etc/pacman.d/"
+cp -a "$PROFILE/airootfs/etc/systemd/system"/gorstak-* "$TARGET/etc/systemd/system/"
+mkdir -p "$TARGET/etc/greetd"
+cp "$PROFILE/airootfs/etc/greetd/config.installed.toml" "$TARGET/etc/greetd/config.toml"
+cp -a "$SRC/overlay/skel/." "$TARGET/etc/skel/"
+for file in "$PROFILE/airootfs/usr/local/bin"/gorstak-*; do
+  case ${file##*/} in gorstak-installer|gorstak-deploy-overlay) continue ;; esac
+  cp -a "$file" "$TARGET/usr/local/bin/"
+done
+cp -a "$PROFILE/airootfs/usr/local/lib" "$TARGET/usr/local/"
+for file in "$PROFILE/airootfs/usr/local/share/applications"/*.desktop; do
+  [ "${file##*/}" = gorstak-installer.desktop ] || cp -a "$file" "$TARGET/usr/local/share/applications/"
+done
+cp -a "$WP" "$TARGET/usr/share/backgrounds/"
+cp -a "$PROFILE/airootfs/usr/share/pixmaps/gorstakos.png" "$TARGET/usr/share/pixmaps/"
+chown -R 0:0 "$TARGET"
+find "$TARGET" -type f -exec chmod 0644 {} +
+chmod 0755 "$TARGET/usr/local/bin/"* "$TARGET/etc/skel/.config/labwc/autostart"
 
 # Windows line endings break shell scripts and configs: strip CR from every text file.
 { grep -rlI $'\r' "$PROFILE" || true; } | xargs -r sed -i 's/\r$//'
@@ -152,10 +199,16 @@ ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
 cat >> "$PROFILE/profiledef.sh" <<'EOF'
 file_permissions+=(
   ["/usr/local/bin/gorstak-update"]="0:0:755"
+  ["/usr/local/bin/gorstak-check-updates"]="0:0:755"
+  ["/usr/local/bin/gorstak-update-notify"]="0:0:755"
+  ["/usr/local/bin/gorstak-software"]="0:0:755"
+  ["/usr/local/bin/gorstak-doctor"]="0:0:755"
+  ["/usr/local/lib/gorstak/update-guard.sh"]="0:0:644"
   ["/usr/local/bin/gorstak-hwsetup"]="0:0:755"
   ["/usr/local/bin/gorstak-reboot"]="0:0:755"
   ["/usr/local/bin/gorstak-firmware-update"]="0:0:755"
   ["/usr/local/bin/gorstak-installer"]="0:0:755"
+  ["/usr/local/bin/gorstak-deploy-overlay"]="0:0:755"
   ["/usr/local/bin/gorstak-install-target"]="0:0:755"
   ["/usr/local/bin/gorstak-install-finish"]="0:0:755"
   ["/usr/local/bin/gorstak-start-menu"]="0:0:755"
@@ -186,22 +239,39 @@ sed -i "0,/^\[cachyos\]/s||[gorstak-local]\nSigLevel = Required DatabaseOptional
 grep -q '^\[gorstak-local\]' "$PROFILE/pacman.conf" || { echo "==> ERROR: local repo not added"; exit 1; }
 
 # --- Build ---------------------------------------------------------------------
-mkdir -p "$OUT"
+mkdir -p "$SRC/out"
+mkdir "$OUT"
 echo "==> Building ISO"
 mkarchiso -v -w "$WORKDIR" -o "$OUT" "$PROFILE"
 
-# The installer formats and mounts bcachefs, so the live system must have the DKMS driver for its kernels.
+# The installer formats and mounts bcachefs, so each included kernel needs its driver.
 missing=0
+kernel_count=0
 for d in "$WORKDIR"/x86_64/airootfs/usr/lib/modules/*/; do
   [ -f "$d/pkgbase" ] || continue
+  kernel_count=$((kernel_count + 1))
   if [ -n "$(find "$d" -name 'bcachefs.ko*' -print -quit)" ]; then
     echo "==> bcachefs driver OK for $(basename "$d")"
   else
     echo "==> ERROR: bcachefs driver was not built for kernel $(basename "$d")"; missing=1
   fi
 done
+[ "$kernel_count" -gt 0 ] || { echo "==> ERROR: no installed kernels found"; missing=1; }
 # The installer must be able to load all of its libraries.
 AIR="$WORKDIR/x86_64/airootfs"
+for module in pacstrap netinstall packages; do
+  [ -d "$AIR/usr/lib/calamares/modules/$module" ] ||
+    { echo "==> ERROR: Calamares module $module is missing"; missing=1; }
+done
+[ -x "$AIR/etc/calamares/scripts/pacstrap_calamares" ] ||
+  { echo "==> ERROR: Calamares pacstrap helper is missing"; missing=1; }
+if [ ! -x "$AIR/usr/bin/pamac-manager" ]; then
+  echo "==> ERROR: Add/Remove Software executable missing"; missing=1
+elif ! libs=$(arch-chroot "$AIR" /usr/bin/ldd /usr/bin/pamac-manager 2>&1) || grep -q 'not found' <<< "$libs"; then
+  echo "==> ERROR: Pamac libraries could not be resolved: $libs"; missing=1
+else
+  echo "==> Pamac library check OK"
+fi
 for lib in $(readelf -d "$AIR"/usr/lib/libcalamares*.so* "$AIR"/usr/lib/calamares/modules/*/*.so 2>/dev/null \
              | grep -o 'libkpmcore[^]]*' | sort -u); do
   if [ -e "$AIR/usr/lib/$lib" ]; then

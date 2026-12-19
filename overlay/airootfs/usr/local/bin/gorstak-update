@@ -1,6 +1,104 @@
 #!/usr/bin/env bash
-# Full system upgrade. Never a partial upgrade (-Sy alone is unsafe on Arch).
-# On Btrfs with a snapper "root" config, snap-pac automatically creates
-# pre/post snapshots around this transaction, so a bad update can be rolled back.
+# Full system upgrades only. The timer invokes --automatic; administrators
+# can run sudo gorstak-update for an interactive-session update.
 set -euo pipefail
-exec pacman -Syu --noconfirm
+source /usr/local/lib/gorstak/update-guard.sh
+log() { echo "[gorstak-update] $*"; }
+[[ $EUID == 0 ]] || { log "Run with sudo"; exit 1; }
+case ${1:-} in ""|--automatic) ;; *) log "Usage: gorstak-update [--automatic]"; exit 2 ;; esac
+automatic=0
+[[ ${1:-} != --automatic ]] || automatic=1
+install -d -m 0755 /run/gorstak
+exec 9>/run/gorstak/maintenance.lock
+flock -n 9 || { log "Maintenance is busy"; exit 1; }
+[[ ! -e /var/lib/pacman/db.lck ]] || { log "Pacman is busy"; exit 1; }
+if (( automatic )) && gorstak_has_user_session; then
+  log "Deferring update while a user session is open"
+  exit 0
+fi
+
+install -d -m 0700 /var/lib/gorstak/recovery
+id=$(date +%Y-%m-%d_%H-%M-%S)-$$
+recovery=/var/lib/gorstak/recovery/$id
+install -d -m 0700 "$recovery"
+pacman -Q > "$recovery/packages-before"
+apps=()
+if pacman -Qq chromium >/dev/null 2>&1; then apps+=(/usr/lib/chromium/chromium); fi
+if pacman -Qq pamac-aur >/dev/null 2>&1 || [[ -e /usr/bin/pamac-manager ]]; then
+  apps+=(/usr/bin/pamac-manager)
+fi
+healthy_before=0
+if gorstak_app_health "${apps[@]}"; then healthy_before=1; fi
+if (( automatic && ! healthy_before )); then
+  log "Existing application library error; update deferred. See $recovery"
+  exit 1
+fi
+
+snapshot=0
+fs=$(findmnt -no FSTYPE /)
+case $fs in
+  bcachefs)
+    export GORSTAK_SNAPSHOT_ID=gorstak-$id GORSTAK_REQUIRE_SNAPSHOT=1
+    /usr/local/bin/gorstak-snapshot
+    printf 'bcachefs %s\n' "/.snapshots/$GORSTAK_SNAPSHOT_ID" > "$recovery/snapshot"
+    snapshot=1 ;;
+  btrfs)
+    if number=$(snapper --no-dbus -c root create --type pre --print-number --description "GorstakOS $id"); then
+      printf 'snapper %s\n' "$number" > "$recovery/snapshot"
+      snapshot=1
+    fi ;;
+esac
+if (( snapshot )); then
+  # /boot is normally a separate filesystem and is not in the root snapshot.
+  mkdir "$recovery/boot"
+  cp -a -x /boot/. "$recovery/boot/"
+elif (( automatic )); then
+  log "No usable root snapshot; automatic update deferred"
+  exit 1
+else
+  log "No root snapshot available; proceeding with manual update"
+fi
+log "Recovery information: $recovery"
+if ! pacman -Syu --noconfirm; then
+  log "Upgrade failed. Inspect pacman output and $recovery before retrying."
+  exit 1
+fi
+pacman -Q > "$recovery/packages-after"
+gorstak_package_changes "$recovery/packages-before" "$recovery/packages-after" > "$recovery/changes"
+if (( ! healthy_before )) || gorstak_app_health "${apps[@]}"; then
+  rm -f /run/gorstak/updates-available
+  log "Upgrade completed"
+  exit 0
+fi
+
+log "Application library check failed after upgrade"
+if ! gorstak_rollback_candidate "$recovery/changes"; then
+  log "System packages changed or a package was added/removed. Manual recovery required."
+  exit 1
+fi
+
+# Find every exact old package in the local cache before attempting a
+# downgrade. Pacman still checks dependencies. Never use --nodeps.
+packages=()
+while read -r name old new; do
+  found=
+  for file in /var/cache/pacman/pkg/"$name"-*.pkg.tar.*; do
+    [[ -f $file && $file != *.sig ]] || continue
+    info=$(pacman -Qp -- "$file" 2>/dev/null) || continue
+    if [[ $info == "$name $old" ]]; then found=$file; break; fi
+  done
+  if [[ -z $found ]]; then
+    log "Exact cached package missing for $name $old; manual recovery required"
+    exit 1
+  fi
+  packages+=("$found")
+done < "$recovery/changes"
+pacman -Q > "$recovery/packages-current"
+cmp -s "$recovery/packages-after" "$recovery/packages-current" ||
+  { log "Package database changed again; refusing downgrade"; exit 1; }
+if pacman -U --noconfirm -- "${packages[@]}" && gorstak_app_health "${apps[@]}"; then
+  log "Application packages restored to their previous versions"
+else
+  log "Automatic downgrade did not restore health; inspect $recovery"
+fi
+exit 1

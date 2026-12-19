@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Read-only diagnostics. Review output before sharing it.
+set -u
+section() { printf '\n===== %s =====\n' "$*"; }
+section System
+uname -a
+findmnt -no SOURCE,FSTYPE,OPTIONS /
+section Packages
+pacman -Q chromium pamac-aur libpamac-aur 2>&1 || true
+section "Package lock"
+ls -l /var/lib/pacman/db.lck 2>&1 || true
+section "Software manager log"
+tail -n 80 "${XDG_STATE_HOME:-$HOME/.local/state}/gorstak/pamac.log" 2>&1 || true
+section "Maintenance journal"
+journalctl -b -u gorstak-update.service -u gorstak-hwsetup.service --no-pager -n 100 2>&1 || true
+section "Recent package activity"
+tail -n 100 /var/log/pacman.log 2>&1 || true
+section "Crash summaries"
+coredumpctl list --no-pager -n 20 2>&1 || true

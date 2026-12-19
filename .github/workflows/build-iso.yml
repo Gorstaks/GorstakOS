@@ -1,0 +1,100 @@
+name: Build GorstakOS ISO
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new release for VERSION
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version and release
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ $PUBLISH == true ]] && gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists. Bump VERSION first."
+            exit 1
+          fi
+      - name: Validate configuration
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-yaml
+          /usr/bin/python3 -m unittest discover -s tests
+          bash tests/update-guard.sh
+      - name: Prepare hosted runner
+        run: |
+          # Hosted runners are ephemeral. Remove unused preinstalled SDKs for ISO workspace.
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+          sudo modprobe loop
+          mkdir -p "$RUNNER_TEMP/gorstak-work"
+          df -h .
+          available=$(df -BG --output=avail . | tail -1 | tr -dc '0-9')
+          if (( available < 18 )); then
+            echo "::error::ISO build requires at least 18 GiB of free space."
+            exit 1
+          fi
+      - name: Build ISO
+        run: |
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/gorstak-work:/build-work" \
+            -e GORSTAK_WORKDIR=/build-work/archiso-work \
+            archlinux:latest bash /work/build.sh
+      - name: Prepare and verify download files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(find out -type f -name '*.iso' -print)
+          (( ${#images[@]} == 1 ))
+          mkdir -p "$RUNNER_TEMP/release"
+          name="gorstakos-${{ steps.version.outputs.version }}-x86_64.iso"
+          mv "${images[0]}" "$RUNNER_TEMP/release/$name"
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$name" > "$name.sha256"
+          size=$(stat -c %s "$name")
+          echo "ISO size: $size bytes"
+          echo "ISO size: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          if (( size >= 2000000000 )); then
+            echo "::warning::ISO exceeds the 2 GB target; publishing split parts."
+            split -b 1900M -d -a 3 "$name" "$name."
+            expected=$(cut -d' ' -f1 "$name.sha256")
+            actual=$(cat "$name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)
+            [[ $expected == "$actual" ]]
+            rm "$name"
+          fi
+      - name: Publish new release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" "$RUNNER_TEMP"/release/* \
+            --target "$GITHUB_SHA" --title "GorstakOS ${{ steps.version.outputs.version }}" --generate-notes
+      - name: Upload build artifacts
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gorstakos-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/release/*
+          compression-level: 0
+          retention-days: 7

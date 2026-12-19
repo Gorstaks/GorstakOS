@@ -10,18 +10,27 @@ KEEP=10
 DIR=/.snapshots
 
 [ "$(findmnt -no FSTYPE /)" = bcachefs ] || exit 0
-command -v bcachefs >/dev/null || exit 0
+if ! command -v bcachefs >/dev/null; then
+  echo "[gorstak-snapshot] bcachefs tools unavailable" >&2
+  [ "${GORSTAK_REQUIRE_SNAPSHOT:-0}" != 1 ] || exit 1
+  exit 0
+fi
 
 mkdir -p "$DIR"
-name=$(date +%Y-%m-%d_%H-%M-%S)
+name=${GORSTAK_SNAPSHOT_ID:-gorstak-$(date +%Y-%m-%d_%H-%M-%S)-$$}
+if [ -d "$DIR/$name" ] && [ -n "${GORSTAK_SNAPSHOT_ID:-}" ]; then
+  echo "[gorstak-snapshot] Using existing snapshot $DIR/$name"
+  exit 0
+fi
 if bcachefs subvolume snapshot -r / "$DIR/$name"; then
   echo "[gorstak-snapshot] Snapshot $DIR/$name"
 else
-  echo "[gorstak-snapshot] Snapshot failed (continuing with the update)"
+  echo "[gorstak-snapshot] Snapshot failed" >&2
+  [ "${GORSTAK_REQUIRE_SNAPSHOT:-0}" = 1 ] && exit 1
 fi
 
 # Remove old snapshots
-ls -1d "$DIR"/20* 2>/dev/null | sort | head -n -"$KEEP" | while read -r old; do
+ls -1d "$DIR"/gorstak-* 2>/dev/null | sort | head -n -"$KEEP" | while read -r old; do
   bcachefs subvolume delete "$old" >/dev/null 2>&1 && echo "[gorstak-snapshot] Removed $old"
 done
 exit 0
