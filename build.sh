@@ -191,6 +191,7 @@ mkdir -p "$SYS/timers.target.wants"
 ln -sf /usr/lib/systemd/system/fwupd-refresh.timer    "$SYS/timers.target.wants/fwupd-refresh.timer"
 # Graphical login via greetd (live config auto-logs into the desktop)
 ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
+ln -sf /etc/systemd/system/gorstak-live-smoke.service "$SYS/multi-user.target.wants/gorstak-live-smoke.service"
 # NOTE: gorstak-update.timer, gorstak-reboot.timer, gorstak-firmware-update.timer and
 #       gorstak-hwsetup.service are intentionally NOT enabled
 #       on the live ISO. The installer enables them on the installed system.
@@ -198,6 +199,7 @@ ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
 # --- Permissions -------------------------------------------------------------
 cat >> "$PROFILE/profiledef.sh" <<'EOF'
 file_permissions+=(
+  ["/usr/local/bin/gorstak-live-smoke"]="0:0:755"
   ["/usr/local/bin/gorstak-update"]="0:0:755"
   ["/usr/local/bin/gorstak-check-updates"]="0:0:755"
   ["/usr/local/bin/gorstak-update-notify"]="0:0:755"

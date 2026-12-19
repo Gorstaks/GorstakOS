@@ -3,7 +3,7 @@ name: Build GorstakOS ISO
 on:
   push:
     branches: [main]
-    paths: [VERSION]
+    paths: [VERSION, build.sh, overlay/**, tests/**, .github/workflows/build-iso.yml]
   workflow_dispatch:
     inputs:
       publish:
@@ -61,6 +61,11 @@ jobs:
             -v "$RUNNER_TEMP/gorstak-work:/build-work" \
             -e GORSTAK_WORKDIR=/build-work/archiso-work \
             archlinux:latest bash /work/build.sh
+      - name: Boot the live system before publishing
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-system-x86 xorriso
+          bash tests/boot-smoke.sh
       - name: Prepare and verify download files
         shell: bash
         run: |

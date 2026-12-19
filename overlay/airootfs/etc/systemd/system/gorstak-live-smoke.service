@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify live system during automated ISO boot tests
+ConditionKernelCommandLine=gorstak.smoke=1
+After=NetworkManager.service greetd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gorstak-live-smoke
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

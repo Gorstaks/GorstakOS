@@ -1,0 +1,19 @@
+#!/bin/bash
+set -u
+exec >/dev/ttyS0 2>&1
+fail() { echo "GORSTAK_SMOKE_FAIL: $*"; exit 1; }
+for service in NetworkManager.service greetd.service; do
+  systemctl is-active --quiet "$service" || fail "$service is inactive"
+done
+command -v firefox >/dev/null || fail "firefox missing"
+MOZ_HEADLESS=1 timeout 20 firefox --version >/dev/null 2>&1 || fail "firefox failed"
+for program in pamac-manager calamares; do
+  path=$(command -v "$program") || fail "$program missing"
+  libs=$(ldd "$path" 2>&1) || fail "$program library inspection failed"
+  [[ $libs != *"not found"* ]] || fail "$program has missing libraries"
+done
+for module in pacstrap netinstall packages; do
+  [[ -d /usr/lib/calamares/modules/$module ]] || fail "Calamares $module missing"
+done
+[[ -x /etc/calamares/scripts/pacstrap_calamares ]] || fail "pacstrap helper missing"
+echo GORSTAK_SMOKE_OK
