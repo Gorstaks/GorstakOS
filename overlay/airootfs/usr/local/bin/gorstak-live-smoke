@@ -1,10 +1,11 @@
 #!/bin/bash
 set -u
-exec >/dev/ttyS0 2>&1
+echo GORSTAK_SMOKE_START
 fail() { echo "GORSTAK_SMOKE_FAIL: $*"; exit 1; }
 for service in NetworkManager.service greetd.service; do
   systemctl is-active --quiet "$service" || fail "$service is inactive"
 done
+echo GORSTAK_SMOKE_SERVICES_OK
 command -v firefox >/dev/null || fail "firefox missing"
 MOZ_HEADLESS=1 timeout 20 firefox --version >/dev/null 2>&1 || fail "firefox failed"
 for program in pamac-manager calamares; do

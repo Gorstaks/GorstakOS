@@ -65,6 +65,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y qemu-system-x86 xorriso
+          # Hosted runners may expose KVM only to the kvm group.
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
           bash tests/boot-smoke.sh
       - name: Prepare and verify download files
         shell: bash
