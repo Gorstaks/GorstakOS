@@ -1,0 +1,6 @@
+out/
+releases/
+*.iso
+*.log
+__pycache__/
+*.pyc

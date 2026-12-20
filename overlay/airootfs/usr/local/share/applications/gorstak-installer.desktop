@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install GorstakOS
+Comment=Install GorstakOS on this computer, alone or next to Windows
+Exec=gorstak-installer
+Icon=/usr/share/pixmaps/gorstakos.png
+Categories=System;
+Keywords=install;installer;calamares;

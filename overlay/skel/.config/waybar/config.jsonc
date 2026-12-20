@@ -1,0 +1,49 @@
+{
+  "layer": "top",
+  "position": "bottom",
+  "height": 36,
+  "modules-left": ["custom/start", "custom/web", "custom/files", "custom/term", "wlr/taskbar"],
+  "modules-right": ["custom/install", "tray", "pulseaudio", "network", "battery", "clock", "custom/power"],
+
+  "custom/start":   { "format": "Start", "tooltip": false, "on-click": "gorstak-start-menu" },
+  "custom/web":     { "format": "Firefox", "tooltip": false, "on-click": "firefox" },
+  "custom/files":   { "format": "Files", "tooltip": false, "on-click": "pcmanfm-qt" },
+  "custom/term":    { "format": "Terminal", "tooltip": false, "on-click": "foot" },
+  "custom/power":   { "format": "Power", "tooltip": false, "on-click": "gorstak-power-menu" },
+
+  // Only shown in the live session (the installer removes gorstak-installer)
+  "custom/install": {
+    "exec": "echo 'Install GorstakOS'",
+    "exec-if": "test -x /usr/local/bin/gorstak-installer",
+    "interval": "once",
+    "tooltip": false,
+    "on-click": "gorstak-installer"
+  },
+
+  "wlr/taskbar": {
+    "format": "{icon} {title:.24}",
+    "icon-size": 18,
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
+  },
+  "tray": { "icon-size": 18, "spacing": 8 },
+  "pulseaudio": {
+    "format": "Vol {volume}%",
+    "format-muted": "Muted",
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "network": {
+    "format-wifi": "WiFi {signalStrength}%",
+    "format-ethernet": "Ethernet",
+    "format-disconnected": "Offline",
+    "tooltip-format": "{ifname} {ipaddr}",
+    "on-click": "nm-connection-editor"
+  },
+  "battery": { "format": "Bat {capacity}%", "format-charging": "Bat {capacity}% +", "states": { "warning": 20, "critical": 10 } },
+  "clock": {
+    "format": "{:%H:%M  %d.%m.%Y}",
+    "tooltip-format": "<tt>{calendar}</tt>"
+  }
+}

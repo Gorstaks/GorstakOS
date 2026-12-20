@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install GorstakOS with bcachefs
+Comment=Download optional bcachefs support first; may update live-session packages
+Exec=gorstak-installer --bcachefs
+Icon=/usr/share/pixmaps/gorstakos.png
+Categories=System;
+Keywords=install;installer;calamares;bcachefs;

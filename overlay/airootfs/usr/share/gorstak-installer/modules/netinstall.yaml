@@ -1,0 +1,54 @@
+- name: "VLC"
+  description: "Media player."
+  selected: false
+  critical: true
+  packages:
+    - vlc
+- name: "GIMP"
+  description: "Image editor."
+  selected: false
+  critical: true
+  packages:
+    - gimp
+- name: "Chromium"
+  description: "Chromium web browser."
+  selected: false
+  critical: true
+  packages:
+    - chromium
+- name: "LibreOffice"
+  description: "Office applications."
+  selected: false
+  critical: true
+  packages:
+    - libreoffice-fresh
+- name: "OBS Studio"
+  description: "Recording and streaming."
+  selected: false
+  critical: true
+  packages:
+    - obs-studio
+- name: "Ollama"
+  description: "Local AI inference. Model files are downloaded separately."
+  selected: false
+  critical: true
+  packages:
+    - ollama
+- name: "llama.cpp"
+  description: "Local AI inference tools. Model files are downloaded separately."
+  selected: false
+  critical: true
+  packages:
+    - llama-cpp
+- name: "Ollama NVIDIA acceleration"
+  description: "Large CUDA dependencies. Select only for a compatible NVIDIA setup."
+  selected: false
+  critical: true
+  packages:
+    - ollama-cuda
+- name: "Ollama AMD acceleration"
+  description: "Large ROCm dependencies. Select only for a compatible AMD setup."
+  selected: false
+  critical: true
+  packages:
+    - ollama-rocm

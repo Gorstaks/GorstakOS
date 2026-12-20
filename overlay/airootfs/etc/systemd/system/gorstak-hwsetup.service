@@ -1,0 +1,10 @@
+[Unit]
+Description=GorstakOS first-boot CPU-optimized repos and GPU drivers
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/gorstak/hwsetup-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gorstak-hwsetup
+TimeoutStartSec=45min

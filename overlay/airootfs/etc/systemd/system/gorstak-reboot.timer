@@ -1,0 +1,10 @@
+[Unit]
+Description=Reboot at 04:00 if updates need it
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+# Not Persistent: if the PC was off at 04:00, don't reboot it right after power-on.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

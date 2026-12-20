@@ -1,0 +1,17 @@
+* { font-family: "Noto Sans", "DejaVu Sans", sans-serif; font-size: 13px; border: none; border-radius: 0; min-height: 0; }
+window#waybar { background: rgba(16, 22, 31, 0.95); color: #e6edf3; }
+
+#custom-start { background: #2c7be5; color: #ffffff; font-weight: bold; padding: 0 16px; }
+#custom-start:hover { background: #4a90f0; }
+#custom-web, #custom-files, #custom-term, #custom-power { padding: 0 12px; }
+#custom-web:hover, #custom-files:hover, #custom-term:hover, #custom-power:hover { background: #2a3a52; }
+#custom-install { background: #2f9e44; color: #ffffff; padding: 0 14px; font-weight: bold; }
+
+#taskbar button { padding: 0 8px; color: #e6edf3; }
+#taskbar button.active { background: #2a3a52; border-bottom: 2px solid #2c7be5; }
+#taskbar button:hover { background: #22303f; }
+
+#tray { padding: 0 8px; }
+#pulseaudio, #network, #battery, #clock { padding: 0 10px; }
+#battery.warning { color: #f0b429; }
+#battery.critical { color: #ff5c5c; }

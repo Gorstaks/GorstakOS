@@ -1,0 +1,10 @@
+[Unit]
+Description=GorstakOS automatic firmware updates (fwupd/LVFS)
+Wants=network-online.target
+After=network-online.target fwupd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gorstak-firmware-update
+Nice=10
+IOSchedulingClass=idle
