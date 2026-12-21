@@ -126,8 +126,17 @@ On Windows, run `build.ps1` with Docker Desktop (WSL 2 backend). On Linux:
 docker run --rm --privileged -v "$PWD:/work" archlinux:latest bash /work/build.sh
 ```
 
-The ISO is written to a timestamped directory under `out/`. The [ISO workflow](.github/workflows/build-iso.yml)
-builds it on GitHub, boots it in QEMU and checks the installer before publishing. See
+The ISO is written to a timestamped directory under `out/`.
+
+## Releases
+
+Every push to `main` runs [Build & Test](.github/workflows/build-test.yml): configuration tests, the ISO
+build, then a QEMU boot of that ISO that checks the desktop, Firefox, Pamac and the installer. Each stage runs
+only if the previous one passed.
+
+When Build & Test succeeds, [Release](.github/workflows/release.yml) publishes the exact ISO that booted, with
+its checksum and the version's section of the [changelog](docs/changelog.md) as release notes. A version
+is released once: to publish again, bump `VERSION` and add a changelog section. See
 [project notes](docs/PROJECT.md) for the design.
 
 ## Known risks

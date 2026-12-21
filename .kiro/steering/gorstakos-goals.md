@@ -55,4 +55,10 @@ one, stop and ask first.
 - Record every change in `docs/changelog.md`, written for a reader who wasn't there.
 - Scripts in `overlay/` and `build.sh` must keep LF line endings (`.gitattributes`).
 - Docker isn't installed on the owner's Windows machine. ISO builds and QEMU boot tests run in GitHub
-  Actions (`.github/workflows/build-iso.yml`).
+  Actions: `build-test.yml` (validate, build ISO, boot smoke test, in that order) on every push, then
+  `release.yml` publishes the tested ISO when `VERSION` has no release yet. CI follows the same pattern as
+  the owner's Gnyida repository.
+- To release: bump `VERSION`, update the version in `branding.desc` and README ("Preview x.y.z"), add a
+  `## [x.y.z]` section to `docs/changelog.md`, push to `main`.
+- `.kiro/steering` is not readable from the shell. Don't run Git commands that rewrite the working tree
+  (checkout, merge, reset --hard); push with `git push origin <branch>:main` instead.

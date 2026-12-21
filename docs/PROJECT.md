@@ -94,18 +94,32 @@ and `pacman-contrib`.
 
 ## Validation
 
-GitHub Actions validates shell syntax, YAML, XML, JSON and update guard logic.
-The ISO build checks the Pamac executable and its libraries, excludes optional
-live drivers and Xorg desktop packages, and checks Calamares library dependencies.
-Before publishing, QEMU boots the
-live kernel and initramfs from the ISO and checks NetworkManager, greetd,
-Firefox, Pamac and Calamares. The test bypasses the bootloader and does not
-perform a disk installation or interact with the graphical applications.
+CI has two workflows. **Build & Test** (`build-test.yml`) runs on every push
+and pull request, cancels outdated runs, and has three stages, each gated on
+the previous one:
+
+1. `validate`: shell syntax, YAML, XML, JSON, the package and installer policy
+   tests in `tests/test_configuration.py`, update guard and GPU firmware tests.
+   It also fails if `docs/changelog.md` has no section for `VERSION`.
+2. `build-iso`: builds the ISO in an Arch container. The build checks the
+   bcachefs module, Pamac and Calamares libraries, and that headers, DKMS and
+   Xorg stay off the ISO. The job fails if the ISO reaches 2 GB.
+3. `boot-smoke`: QEMU boots the live kernel and initramfs from that ISO and
+   checks NetworkManager, greetd, Firefox, Pamac, Calamares, bcachefs,
+   os-prober, ntfsresize and the wallpaper.
+
+**Release** (`release.yml`) runs after a successful Build & Test push on
+`main`. It publishes the ISO artifact from that run, so the published bytes are
+the ones that booted. It skips versions that are already released, uses the
+changelog section as release notes, and verifies the uploaded size and digest.
+
+The boot test bypasses the bootloader and does not perform a disk installation
+or interact with the graphical applications.
 GPU selection has fixture tests. Live-to-target software transfer and hardware
 configuration still need an end-to-end installation test on representative
 hardware.
 
 Hardware and VM testing remains necessary for UEFI and BIOS, alongside Windows,
-encrypted roots, bcachefs and Btrfs, offline failure, optional package selection,
+encrypted roots, bcachefs and Btrfs, offline failure, CPU-optimized repositories,
 live package installation, NVIDIA/AMD/Intel graphics and recovery after an
 interrupted upgrade.

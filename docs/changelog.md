@@ -84,6 +84,13 @@ irqbalance, ufw, AppArmor, firmware refresh and Bluetooth). They are installed a
 
 ### Build and tests
 
+- New CI in two workflows, modelled on Gnyida's. **Build & Test** runs on every push and pull request:
+  configuration tests, then the ISO build, then a QEMU boot of that ISO, each stage only after the previous
+  one passed. **Release** runs after a successful Build & Test on `main` and publishes the exact ISO that
+  booted, instead of building a new one. It skips versions that are already released, uses this changelog as
+  release notes and verifies the uploaded files. Replaces `validate.yml` and `build-iso.yml`, which never
+  published automatically and only built on a leftover test branch.
+- The build fails if the ISO reaches 2 GB, instead of splitting it into parts.
 - The ISO build compiles the bcachefs module for the live kernel in the build container. It fails if the
   kernel in the ISO doesn't match the module.
 - The live boot test in QEMU also checks that bcachefs loads and that `os-prober` and `ntfsresize` are present.

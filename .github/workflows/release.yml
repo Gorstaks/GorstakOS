@@ -1,0 +1,127 @@
+name: Release
+# Publish an unreleased VERSION after its exact commit passes Build & Test.
+# The ISO is not rebuilt: the release contains the bytes that booted in QEMU.
+# Existing releases are never replaced. Bump VERSION and add a changelog
+# section to release again.
+on:
+  workflow_run:
+    workflows: ["Build & Test"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of a successful Build & Test run on main to publish
+        required: true
+
+permissions:
+  contents: write   # create tags and releases
+  actions: read     # download the tested ISO from the Build & Test run
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+    steps:
+      - name: Resolve the tested commit
+        id: run
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r conclusion branch event sha workflow < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.conclusion, .head_branch, .event, .head_sha, .name] | @tsv')
+          [[ $workflow == "Build & Test" && $conclusion == success && $branch == main && $event == push ]] ||
+            { echo "::error::Run $RUN_ID is not a successful Build & Test push on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+      - name: Read version
+        id: ver
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Check if release already exists
+        id: exists
+        shell: bash
+        run: |
+          tag="v${{ steps.ver.outputs.version }}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists - nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download the tested ISO
+        if: steps.exists.outputs.skip == 'false'
+        uses: actions/download-artifact@v4
+        with:
+          name: iso
+          path: release
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Verify ISO
+        if: steps.exists.outputs.skip == 'false'
+        working-directory: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="gorstakos-${{ steps.ver.outputs.version }}-x86_64.iso"
+          [[ -f $name && -f $name.sha256 ]] || { echo "::error::Artifact does not contain $name"; ls -l; exit 1; }
+          sha256sum -c "$name.sha256"
+          size=$(stat -c %s "$name")
+          (( size < 2000000000 )) || { echo "::error::ISO exceeds 2 GB"; exit 1; }
+      - name: Extract release notes
+        if: steps.exists.outputs.skip == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${{ steps.ver.outputs.version }}"
+          # The section from "## [v]" up to the next "## [" heading.
+          awk -v v="$v" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' docs/changelog.md > notes.md
+          [[ -s notes.md ]] || { echo "::error::No changelog section for $v"; exit 1; }
+          {
+            echo
+            echo "Verify the download: \`sha256sum -c gorstakos-$v-x86_64.iso.sha256\`"
+            echo "Full history: [docs/changelog.md](https://github.com/$GITHUB_REPOSITORY/blob/v$v/docs/changelog.md)"
+          } >> notes.md
+      - name: Create GitHub release
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "${{ steps.run.outputs.sha }}" \
+            --title "GorstakOS ${{ steps.ver.outputs.version }}" \
+            --notes-file notes.md
+      - name: Verify published assets
+        if: steps.exists.outputs.skip == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v${{ steps.ver.outputs.version }}"
+          for file in release/*; do
+            name=${file##*/}
+            size=$(stat -c %s "$file")
+            hash=$(sha256sum "$file" | cut -d' ' -f1)
+            read -r rsize rdigest < <(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" \
+              --jq ".assets[] | select(.name == \"$name\") | [.size, (.digest // \"none\")] | @tsv")
+            [[ $rsize == "$size" ]] || { echo "::error::$name: published size $rsize, expected $size"; exit 1; }
+            if [[ $rdigest != none && $rdigest != "sha256:$hash" ]]; then
+              echo "::error::$name: published digest $rdigest, expected sha256:$hash"; exit 1
+            fi
+            echo "$name: $size bytes, sha256 $hash" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,0 +1,128 @@
+name: Build & Test
+# Every push and pull request: validate the configuration, build the ISO, then
+# boot it in QEMU. Release (release.yml) publishes the exact ISO tested here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+# Obsolete builds should not consume runners after a newer push to the same branch/PR.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid VERSION '$version'"; exit 1; }
+          grep -Eq "^## \[$version\]" docs/changelog.md ||
+            { echo "::error::docs/changelog.md has no section for $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Configuration tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-yaml
+          /usr/bin/python3 -m unittest discover -s tests -v
+      - name: Update guard tests
+        run: bash tests/update-guard.sh
+      - name: GPU firmware selection tests
+        run: bash tests/gpu-firmware.sh
+
+  build-iso:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare runner
+        run: |
+          # Hosted runners are ephemeral. Remove unused preinstalled SDKs for ISO workspace.
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+          sudo modprobe loop
+          mkdir -p "$RUNNER_TEMP/gorstak-work"
+          df -h .
+          available=$(df -BG --output=avail . | tail -1 | tr -dc '0-9')
+          if (( available < 18 )); then
+            echo "::error::ISO build requires at least 18 GiB of free space."
+            exit 1
+          fi
+      - name: Build ISO
+        run: |
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/gorstak-work:/build-work" \
+            -e GORSTAK_WORKDIR=/build-work/archiso-work \
+            archlinux:latest bash /work/build.sh
+          # mkarchiso runs as root inside the container.
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE/out"
+      - name: Name, checksum and size-check the ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(find out -type f -name '*.iso' -print)
+          (( ${#images[@]} == 1 )) || { echo "::error::Expected one ISO, found ${#images[@]}"; exit 1; }
+          mkdir -p iso
+          name="gorstakos-${{ needs.validate.outputs.version }}-x86_64.iso"
+          mv "${images[0]}" "iso/$name"
+          cd iso
+          sha256sum "$name" > "$name.sha256"
+          size=$(stat -c %s "$name")
+          echo "ISO size: $size bytes ($((size / 1048576)) MiB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The ISO must stay under 2 GB (docs/PROJECT.md, .kiro/steering).
+          if (( size >= 2000000000 )); then
+            echo "::error::ISO is $size bytes; it must stay below 2,000,000,000 bytes."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso
+          path: iso/*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  boot-smoke:
+    needs: build-iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso
+          path: out
+      - name: Verify checksum
+        working-directory: out
+        run: sha256sum -c ./*.sha256
+      - name: Boot the live system and check the installer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-system-x86 xorriso python3-pil
+          export PATH="/usr/bin:$PATH"
+          # Hosted runners may expose KVM only to the kvm group.
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+          bash tests/boot-smoke.sh
+      - name: Save QEMU display for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-desktop
+          path: ${{ runner.temp }}/live-desktop.png
+          if-no-files-found: ignore
+          retention-days: 7
