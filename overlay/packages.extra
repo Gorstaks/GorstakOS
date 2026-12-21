@@ -18,7 +18,8 @@ cachyos-calamares
 bcachefs-tools
 grub
 os-prober            # finds Windows for "Install alongside" and the boot menu
-ntfs-3g              # shrinks the Windows partition
+ntfs-3g              # mounts NTFS
+ntfsprogs            # ntfsresize: shrinks the Windows partition
 exfatprogs
 # Applications. Software installed here is transferred to the installed system.
 firefox

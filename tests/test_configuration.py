@@ -80,7 +80,7 @@ class ConfigurationTests(unittest.TestCase):
         for file in ("packages.base", "packages.extra"):
             live.update(line.split("#")[0].strip() for line in (ROOT / "overlay" / file).read_text().splitlines())
         # Calamares needs these to detect and shrink Windows and to create bcachefs.
-        self.assertTrue({"os-prober", "ntfs-3g", "bcachefs-tools"} <= live)
+        self.assertTrue({"os-prober", "ntfs-3g", "ntfsprogs", "bcachefs-tools"} <= live)
         self.assertIn("bcachefs.ko", (ROOT / "build.sh").read_text())
         rule = (ISO / "etc/udev/rules.d/99-gorstak-live-hide-internal.rules").read_text()
         self.assertIn('ENV{UDISKS_IGNORE}="1"', rule)
