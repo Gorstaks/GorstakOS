@@ -62,8 +62,10 @@ LIVE_KVER=${LIVE_KVER%/}; LIVE_KVER=${LIVE_KVER##*/}
 BCH_SRC=$(find /usr/src -maxdepth 1 -type d -name 'bcachefs-*' | sort -V | tail -n 1)
 BCH_VER=${BCH_SRC##*/bcachefs-}
 [[ -n $BCH_SRC && -n $BCH_VER ]] || { echo "bcachefs DKMS source not found"; exit 1; }
-if ! dkms status -m bcachefs -v "$BCH_VER" -k "$LIVE_KVER" | grep -q installed; then
-  dkms install --no-depmod -m bcachefs -v "$BCH_VER" -k "$LIVE_KVER"
+# The bcachefs-dkms pacman hook usually builds the module already; installing it
+# again makes DKMS abort with "already installed" (exit 6).
+if ! compgen -G "/usr/lib/modules/$LIVE_KVER/updates/dkms/bcachefs.ko*" >/dev/null; then
+  dkms install --no-depmod --force -m bcachefs -v "$BCH_VER" -k "$LIVE_KVER"
 fi
 BCH_KO=$(find "/usr/lib/modules/$LIVE_KVER" -name 'bcachefs.ko*' -print -quit)
 [[ -n $BCH_KO ]] || { echo "bcachefs module was not built for $LIVE_KVER"; exit 1; }
