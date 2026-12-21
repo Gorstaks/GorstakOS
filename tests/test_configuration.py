@@ -68,7 +68,8 @@ class ConfigurationTests(unittest.TestCase):
         for level in ("v3", "v4", "znver4"):
             self.assertIn(level, repos)
         installer = (ISO / "usr/local/bin/gorstak-installer").read_text()
-        self.assertLess(installer.index("gorstak-live-cpu-repos"), installer.index("calamares"))
+        # The repositories must be switched before the final line launches Calamares.
+        self.assertLess(installer.index("gorstak-live-cpu-repos"), installer.rindex("calamares"))
 
     def test_install_alongside_windows(self):
         partition = yaml.safe_load((MODULES / "partition.conf").read_text())
