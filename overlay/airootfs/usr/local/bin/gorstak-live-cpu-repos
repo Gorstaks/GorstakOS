@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Live session only. Adds the CachyOS repositories built for this CPU
+# (x86-64-v3, x86-64-v4 or Zen 4/5) to pacman.conf before Calamares starts.
+# Calamares downloads the target with this pacman.conf and copies it to the
+# installed system, so every package is optimized from the first boot.
+set -euo pipefail
+conf=/etc/pacman.conf
+log() { echo "[gorstak-cpu-repos] $*"; }
+[[ $EUID == 0 ]] || { log "Run as root"; exit 1; }
+if grep -Eq '^\[cachyos-(v3|v4|znver4)\]' "$conf"; then
+  log "Optimized repositories already configured"
+  exit 0
+fi
+level=generic
+supported=$(/lib/ld-linux-x86-64.so.2 --help 2>/dev/null || true)
+if grep -q 'x86-64-v4 (supported' <<< "$supported"; then
+  level=v4
+  # Zen 4 is AMD family 25 (0x19) with AVX-512; Zen 5 is family 26 (0x1a).
+  family=$(awk -F': ' '/^cpu family/ {print $2; exit}' /proc/cpuinfo)
+  if grep -q '^vendor_id.*AuthenticAMD' /proc/cpuinfo && (( ${family:-0} >= 25 )); then
+    level=znver4
+  fi
+elif grep -q 'x86-64-v3 (supported' <<< "$supported"; then
+  level=v3
+fi
+log "CPU level: $level"
+[[ $level != generic ]] || exit 0
+case $level in
+  v3) mirrorlist=/etc/pacman.d/cachyos-v3-mirrorlist ;;
+  *)  mirrorlist=/etc/pacman.d/cachyos-v4-mirrorlist ;;  # v4 and znver4 share mirrors
+esac
+[[ -f $mirrorlist ]] || { log "Missing $mirrorlist"; exit 1; }
+tmp=$(mktemp -d /run/gorstak-cpu-repos.XXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+# pacman downloads as the unprivileged alpm user, which must reach the temp database.
+chmod 0755 "$tmp"
+block="[cachyos-$level]\nInclude = $mirrorlist\n\n[cachyos-core-$level]\nInclude = $mirrorlist\n\n[cachyos-extra-$level]\nInclude = $mirrorlist\n\n"
+# Optimized repositories must come before [cachyos] and the Arch repositories.
+sed "0,/^\[cachyos\]/s||${block}[cachyos]|" "$conf" > "$tmp/pacman.conf"
+grep -q "^\[cachyos-$level\]" "$tmp/pacman.conf" || { log "Could not add repositories"; exit 1; }
+# Switch only if pacman can sync the repositories and accepts their packages.
+mkdir -p "$tmp/db"
+if pacman --config "$tmp/pacman.conf" --dbpath "$tmp/db" -Sy >/dev/null &&
+   pacman --config "$tmp/pacman.conf" --dbpath "$tmp/db" -Sp --print-format '%r/%n' glibc linux-cachyos >/dev/null; then
+  cp -a "$conf" "$conf.gorstak-generic"
+  install -m 0644 "$tmp/pacman.conf" "$conf"
+  log "Using cachyos-$level repositories"
+else
+  log "Optimized repositories unavailable"
+  exit 1
+fi

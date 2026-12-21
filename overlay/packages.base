@@ -13,17 +13,15 @@ exfatprogs
 grub
 gptfdisk
 iw
-# System and network firmware. Intel firmware also contains display firmware.
-# GPU-only AMD and NVIDIA firmware is selected during installation.
-linux-firmware-amd
+# Network firmware only, so the live ISO can get online. Intel firmware also
+# contains display firmware. Audio (SOF, Cirrus), AMD, TI and all GPU firmware
+# are downloaded during installation (pacstrap.conf, gpu-firmware.sh).
 linux-firmware-atheros
 linux-firmware-broadcom
-linux-firmware-cirrus
 linux-firmware-intel
 linux-firmware-mediatek
 linux-firmware-other
 linux-firmware-realtek
-linux-firmware-ti
 memtest86+
 memtest86+-efi
 mkinitcpio
@@ -31,7 +29,6 @@ mkinitcpio-archiso
 mkinitcpio-nfs-utils
 nbd
 pciutils
-sof-firmware
 squashfs-tools
 sudo
 syslinux

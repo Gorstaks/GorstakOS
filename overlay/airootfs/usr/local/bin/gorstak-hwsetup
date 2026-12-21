@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# First-boot hardware setup. The installer already selected the CPU-optimized
+# CachyOS repositories (gorstak-live-cpu-repos) and GPU drivers; this retries
+# driver setup if that step didn't finish and adds Flathub.
+set -euo pipefail
+log() { echo "[gorstak-hwsetup] $*"; }
+[[ $EUID == 0 ]] || { log "Run as root"; exit 1; }
+install -d -m 0755 /run/gorstak
+mkdir -p /var/lib/gorstak
+exec 9>/run/gorstak/maintenance.lock
+flock -n 9 || { log "Maintenance is busy; retrying on the next timer"; exit 1; }
+[[ ! -e /var/lib/pacman/db.lck ]] || { log "Pacman is busy"; exit 1; }
+[[ ! -e /var/lib/gorstak/hwsetup-done ]] || exit 0
+
+# chwd may install driver packages. Do not mark setup complete on failure.
+if [[ ! -e /var/lib/gorstak/chwd-configured ]]; then
+  log "Configuring graphics drivers"
+  chwd --autoconfigure
+  touch /var/lib/gorstak/chwd-configured
+fi
+if grep -q '^vendor_id.*GenuineIntel' /proc/cpuinfo; then
+  systemctl enable --now thermald.service || log "Could not start thermald"
+fi
+if command -v flatpak >/dev/null; then
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ||
+    log "Flathub could not be added; retry with flatpak remote-add"
+fi
+touch /var/lib/gorstak/hwsetup-done
+log "Hardware setup completed"

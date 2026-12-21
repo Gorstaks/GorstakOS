@@ -1,17 +1,30 @@
-# Live desktop and Calamares. The installed system is downloaded separately
-# using the package list in the Calamares pacstrap configuration.
+# Live ISO: only what the installer needs. Calamares, Add/Remove Software,
+# Firefox, networking and a bare desktop to run them. Everything else
+# (audio, Bluetooth, fonts, icon themes, screen locking, performance tuning,
+# security stack, second kernel, headers) is downloaded during installation
+# from the list in modules/pacstrap.conf.
 linux-cachyos
 cachyos-keyring
 cachyos-mirrorlist
+# Mirrorlists for the CPU-optimized repositories (x86-64-v3, x86-64-v4, Zen 4/5).
+# The installer switches to the matching repository before downloading the target.
+cachyos-v3-mirrorlist
+cachyos-v4-mirrorlist
 chaotic-keyring
 chaotic-mirrorlist
+# Installer. build.sh adds a prebuilt bcachefs kernel module for the live kernel,
+# so the ISO carries no headers, compiler or DKMS.
 cachyos-calamares
-
-# The live session remains useful for browsing and installing software.
+bcachefs-tools
+grub
+os-prober            # finds Windows for "Install alongside" and the boot menu
+ntfs-3g              # shrinks the Windows partition
+exfatprogs
+# Applications. Software installed here is transferred to the installed system.
 firefox
 pamac-aur
 curl
-pacman-contrib
+# Minimal Wayland desktop
 labwc
 xorg-xwayland
 greetd
@@ -25,23 +38,14 @@ swaybg
 qt6-wayland
 adwaita-icon-theme
 hicolor-icon-theme
-papirus-icon-theme
-noto-fonts
-noto-fonts-emoji
 ttf-dejavu
 mako
 libnotify
 lxqt-policykit
-swaylock
-swayidle
-grim
-slurp
 wl-clipboard
-wdisplays
+wdisplays            # pick the right monitor for the installer
 wlr-randr
 jq
-brightnessctl
-playerctl
 xdg-user-dirs
 xdg-desktop-portal-gtk
 xdg-desktop-portal-wlr
@@ -49,16 +53,6 @@ gvfs
 udisks2
 polkit
 mesa
-pipewire-pulse
-pipewire-alsa
-wireplumber
-pavucontrol
+# Network
 networkmanager
 network-manager-applet
-bluez
-bluez-utils
-blueman
-grub
-ntfs-3g
-exfatprogs
-os-prober

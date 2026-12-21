@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Start immediately as the desktop user. Pamac uses polkit for transactions.
+set -u
+state=${XDG_STATE_HOME:-$HOME/.local/state}/gorstak
+mkdir -p "$state"
+if ! command -v pamac-manager >/dev/null; then
+  notify-send -u critical "Add/Remove Software" "Pamac is missing. Run gorstak-doctor in a terminal."
+  exit 1
+fi
+pamac-manager >>"$state/pamac.log" 2>&1
+rc=$?
+if (( rc )); then
+  notify-send -u critical "Add/Remove Software" "Pamac exited with code $rc. See $state/pamac.log."
+fi
+exit "$rc"

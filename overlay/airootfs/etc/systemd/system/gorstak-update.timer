@@ -1,10 +1,9 @@
 [Unit]
-Description=Check for GorstakOS updates periodically
+Description=Check for and install GorstakOS updates every 10 minutes
 
 [Timer]
-OnBootSec=10min
-OnCalendar=*-*-* 03,09,15,21:00:00
-RandomizedDelaySec=15min
+OnBootSec=2min
+OnUnitActiveSec=10min
 Persistent=true
 
 [Install]

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Locks the screen (Super+L, idle timeout, before sleep). Unlock with your password.
+exec swaylock -f -i /usr/share/backgrounds/gorstakos/default.png -s fill --show-failed-attempts

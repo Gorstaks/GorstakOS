@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Reboots to apply updates, but only if an update asked for it
+# (see /etc/pacman.d/hooks/90-gorstak-reboot-required.hook) and no update is running.
+set -euo pipefail
+FLAG=/run/gorstak/reboot-required
+[ -e "$FLAG" ] || exit 0
+if [ -e /var/lib/pacman/db.lck ]; then
+  echo "Update in progress, skipping reboot until next run."
+  exit 0
+fi
+# bcachefs root: its driver is built by DKMS. Never reboot into a kernel that has no driver
+# (the system would not find its root filesystem). Retry the build once first.
+if [ "$(findmnt -no FSTYPE /)" = bcachefs ]; then
+  for d in /usr/lib/modules/*/; do
+    [ -f "$d/pkgbase" ] || continue
+    ver=$(basename "$d")
+    if [ -z "$(find "$d" -name 'bcachefs.ko*' -print -quit)" ]; then
+      echo "bcachefs driver missing for kernel $ver, retrying DKMS build"
+      dkms autoinstall -k "$ver" || true
+    fi
+    if [ -z "$(find "$d" -name 'bcachefs.ko*' -print -quit)" ]; then
+      echo "bcachefs driver still missing for kernel $ver; not rebooting."
+      wall "GorstakOS: the bcachefs driver could not be built for kernel $ver. Not rebooting; the next update will retry. Do not reboot manually until this is fixed (or pick the LTS kernel in the boot menu)."
+      exit 0
+    fi
+  done
+fi
+shutdown -r +5 "GorstakOS: rebooting in 5 minutes to apply security updates. Save your work. Cancel with: sudo shutdown -c"

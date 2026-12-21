@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Called outside the target chroot by Calamares after pacstrap.
+set -euo pipefail
+root=$(realpath -e -- "${1:?target root required}")
+[[ $root != / && -d $root && -x $root/usr/bin/pacman ]] && mountpoint -q "$root" ||
+  { echo "Refusing invalid target root: $root" >&2; exit 1; }
+src=/usr/share/gorstak-installer/target-overlay
+[[ -d $src/etc/skel && -d $src/usr/local/bin ]] || { echo "Target overlay missing" >&2; exit 1; }
+cp -a "$src/." "$root/"
+cp -a /etc/pacman.conf "$root/etc/pacman.conf"
+rm -f -- "$root/etc/resolv.conf"
+cp -L /etc/resolv.conf "$root/etc/resolv.conf"
+for file in /etc/pacman.d/*mirrorlist; do
+  [[ -f $file ]] && cp -a "$file" "$root/etc/pacman.d/"
+done
+chmod 755 "$root"/usr/local/bin/gorstak-*

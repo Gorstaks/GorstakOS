@@ -41,20 +41,49 @@ class ConfigurationTests(unittest.TestCase):
             ET.parse(file)
         json.loads((ISO / "etc/firefox/policies/policies.json").read_text(encoding="utf-8"))
 
-    def test_network_install_and_optional_packages(self):
+    def test_network_install_without_bundled_extras(self):
         settings = yaml.safe_load((ISO / "usr/share/gorstak-installer/settings.conf").read_text())
         sequence = [item for section in settings["sequence"] for values in section.values() for item in values]
-        self.assertIn("netinstall", sequence)
-        self.assertLess(sequence.index("pacstrap"), sequence.index("packages@online"))
+        self.assertNotIn("netinstall", sequence)
         self.assertNotIn("unpackfs", sequence)
-        base = yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"]
-        groups = yaml.safe_load((MODULES / "netinstall.yaml").read_text())
-        for group in groups:
-            self.assertFalse(group.get("selected", False))
-            for package in group["packages"]:
-                self.assertNotIn(package, base)
-        for package in ("vlc", "gimp", "chromium", "ollama"):
-            self.assertTrue(any(package in group["packages"] for group in groups))
+        self.assertLess(sequence.index("pacstrap"), sequence.index("shellprocess@deploy"))
+        self.assertFalse((MODULES / "netinstall.yaml").exists())
+        base = set(yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"])
+        self.assertFalse({"vlc", "gimp", "chromium", "libreoffice-fresh", "obs-studio",
+                          "ollama", "llama-cpp", "samba", "smbclient", "gvfs-smb"} & base)
+
+    def test_installed_system_performance_stack(self):
+        base = set(yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"])
+        boosts = {"linux-cachyos", "linux-cachyos-lts", "linux-cachyos-headers",
+                  "linux-cachyos-lts-headers", "bcachefs-dkms", "bcachefs-tools",
+                  "cachyos-settings", "ananicy-cpp", "cachyos-ananicy-rules", "scx-scheds",
+                  "scx-manager", "chwd", "gamemode", "power-profiles-daemon", "irqbalance",
+                  "thermald", "zram-generator", "cachyos-v3-mirrorlist", "cachyos-v4-mirrorlist",
+                  "ufw", "apparmor", "fwupd", "sbctl", "kernel-modules-hook", "paru"}
+        self.assertEqual(set(), boosts - base)
+        units = {u["name"] for u in yaml.safe_load((MODULES / "services-systemd.conf").read_text())["units"]}
+        self.assertTrue({"ananicy-cpp", "scx_loader", "irqbalance", "ufw", "apparmor",
+                         "linux-modules-cleanup"} <= units)
+        repos = (ISO / "usr/local/bin/gorstak-live-cpu-repos").read_text()
+        for level in ("v3", "v4", "znver4"):
+            self.assertIn(level, repos)
+        installer = (ISO / "usr/local/bin/gorstak-installer").read_text()
+        self.assertLess(installer.index("gorstak-live-cpu-repos"), installer.index("calamares"))
+
+    def test_install_alongside_windows(self):
+        partition = yaml.safe_load((MODULES / "partition.conf").read_text())
+        self.assertEqual("bcachefs", partition["defaultFileSystemType"])
+        grub = yaml.safe_load((MODULES / "grubcfg.conf").read_text())
+        self.assertFalse(grub["defaults"]["GRUB_DISABLE_OS_PROBER"])
+        live = set()
+        for file in ("packages.base", "packages.extra"):
+            live.update(line.split("#")[0].strip() for line in (ROOT / "overlay" / file).read_text().splitlines())
+        # Calamares needs these to detect and shrink Windows and to create bcachefs.
+        self.assertTrue({"os-prober", "ntfs-3g", "bcachefs-tools"} <= live)
+        self.assertIn("bcachefs.ko", (ROOT / "build.sh").read_text())
+        rule = (ISO / "etc/udev/rules.d/99-gorstak-live-hide-internal.rules").read_text()
+        self.assertIn('ENV{UDISKS_IGNORE}="1"', rule)
+        self.assertNotIn("udev", (ROOT / "build.sh").read_text().split("for path in")[1].split(";")[0])
 
     def test_live_and_version(self):
         packages = (ROOT / "overlay/packages.extra").read_text().splitlines()
@@ -73,20 +102,25 @@ class ConfigurationTests(unittest.TestCase):
         live = {line.split("#")[0].strip() for line in (ROOT / "overlay/packages.base").read_text().splitlines()}
         gpu = {"linux-firmware-amdgpu", "linux-firmware-radeon", "linux-firmware-nvidia"}
         self.assertFalse((gpu | {"linux-firmware"}) & (base | live))
-        self.assertTrue({"linux-firmware-intel", "linux-firmware-realtek", "sof-firmware"} <= base & live)
+        self.assertTrue({"linux-firmware-intel", "linux-firmware-realtek"} <= base & live)
+        # Audio and non-network firmware is downloaded during installation only.
+        self.assertTrue({"sof-firmware", "linux-firmware-cirrus"} <= base)
+        self.assertFalse({"sof-firmware", "linux-firmware-cirrus"} & live)
+        extra = {line.split("#")[0].strip() for line in (ROOT / "overlay/packages.extra").read_text().splitlines()}
+        self.assertFalse({"pipewire", "bluez", "blueman", "noto-fonts", "papirus-icon-theme",
+                          "swaylock", "pacman-contrib"} & extra)
         self.assertFalse({"vulkan-intel", "vulkan-radeon", "vulkan-nouveau"} & base)
 
     def test_wayland_only_and_optional_live_drivers(self):
         packages = set()
         for file in ("packages.base", "packages.extra"):
             packages.update(line.split("#")[0].strip() for line in (ROOT / "overlay" / file).read_text().splitlines())
+        # The live ISO carries a prebuilt bcachefs module, never headers or DKMS.
         optional = {"openbox", "xorg-server", "xorg-xinit", "linux-cachyos-headers",
-                    "bcachefs-dkms", "bcachefs-tools"}
+                    "linux-cachyos-lts", "bcachefs-dkms", "dkms"}
         self.assertFalse(optional & packages)
         base = set(yaml.safe_load((MODULES / "pacstrap.conf").read_text())["basePackages"])
         self.assertFalse({"openbox", "xorg-server", "xorg-xinit"} & base)
-        self.assertFalse({"linux-cachyos-headers", "linux-cachyos-lts-headers",
-                          "bcachefs-dkms", "bcachefs-tools"} & base)
         self.assertIn("labwc", packages & base)
         self.assertIn("xorg-xwayland", packages & base)
         for name in ("config.toml", "config.installed.toml"):

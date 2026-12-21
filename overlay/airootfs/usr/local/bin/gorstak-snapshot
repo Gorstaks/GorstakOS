@@ -1,0 +1,36 @@
+#!/bin/bash
+# Read-only bcachefs snapshot of / before every package install/upgrade/removal
+# (pacman hook 00-gorstak-snapshot.hook). Keeps the newest $KEEP snapshots.
+# On Btrfs, snapper + snap-pac do this instead. Does nothing on other filesystems.
+#
+# Restore a file:   cp -a /.snapshots/<date>/path/to/file /path/to/file
+# List snapshots:   ls /.snapshots
+set -u
+KEEP=10
+DIR=/.snapshots
+
+[ "$(findmnt -no FSTYPE /)" = bcachefs ] || exit 0
+if ! command -v bcachefs >/dev/null; then
+  echo "[gorstak-snapshot] bcachefs tools unavailable" >&2
+  [ "${GORSTAK_REQUIRE_SNAPSHOT:-0}" != 1 ] || exit 1
+  exit 0
+fi
+
+mkdir -p "$DIR"
+name=${GORSTAK_SNAPSHOT_ID:-gorstak-$(date +%Y-%m-%d_%H-%M-%S)-$$}
+if [ -d "$DIR/$name" ] && [ -n "${GORSTAK_SNAPSHOT_ID:-}" ]; then
+  echo "[gorstak-snapshot] Using existing snapshot $DIR/$name"
+  exit 0
+fi
+if bcachefs subvolume snapshot -r / "$DIR/$name"; then
+  echo "[gorstak-snapshot] Snapshot $DIR/$name"
+else
+  echo "[gorstak-snapshot] Snapshot failed" >&2
+  [ "${GORSTAK_REQUIRE_SNAPSHOT:-0}" = 1 ] && exit 1
+fi
+
+# Remove old snapshots
+ls -1d "$DIR"/gorstak-* 2>/dev/null | sort | head -n -"$KEEP" | while read -r old; do
+  bcachefs subvolume delete "$old" >/dev/null 2>&1 && echo "[gorstak-snapshot] Removed $old"
+done
+exit 0

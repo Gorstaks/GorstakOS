@@ -1,0 +1,30 @@
+#!/bin/bash
+set -u
+echo GORSTAK_SMOKE_START
+fail() { echo "GORSTAK_SMOKE_FAIL: $*"; exit 1; }
+for service in NetworkManager.service greetd.service; do
+  systemctl is-active --quiet "$service" || fail "$service is inactive"
+done
+echo GORSTAK_SMOKE_SERVICES_OK
+[[ -f /run/gorstak-live/ready ]] || fail "live software baseline missing"
+for script in gorstak-transfer-software gorstak-install-hardware gorstak-live-cpu-repos; do
+  [[ -x /usr/local/bin/$script ]] || fail "$script not executable"
+done
+/usr/local/bin/gorstak-transfer-software --check || fail "live software preflight failed"
+command -v firefox >/dev/null || fail "firefox missing"
+MOZ_HEADLESS=1 timeout 20 firefox --version >/dev/null 2>&1 || fail "firefox failed"
+for program in pamac-manager calamares; do
+  path=$(command -v "$program") || fail "$program missing"
+  libs=$(ldd "$path" 2>&1) || fail "$program library inspection failed"
+  [[ $libs != *"not found"* ]] || fail "$program has missing libraries"
+done
+for module in pacstrap partition; do
+  [[ -d /usr/lib/calamares/modules/$module ]] || fail "Calamares $module missing"
+done
+modprobe bcachefs || fail "bcachefs module cannot be loaded"
+command -v bcachefs >/dev/null || fail "bcachefs tools missing"
+command -v os-prober >/dev/null || fail "os-prober missing"
+command -v ntfsresize >/dev/null || fail "ntfsresize missing"
+echo GORSTAK_SMOKE_INSTALLER_OK
+[[ -x /etc/calamares/scripts/pacstrap_calamares ]] || fail "pacstrap helper missing"
+echo GORSTAK_SMOKE_OK

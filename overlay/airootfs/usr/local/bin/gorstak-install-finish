@@ -1,0 +1,37 @@
+#!/bin/bash
+# Run by the installer INSIDE the installed system as the last step. $1 = new user's login name.
+set -u
+user=${1:-}
+home=$(getent passwd "$user" | cut -d: -f6 || true)
+
+# Keyboard layout chosen in the installer -> labwc (Wayland) session.
+kb=/etc/X11/xorg.conf.d/00-keyboard.conf
+if [ -n "$home" ] && [ -d "$home" ] && [ -f "$kb" ]; then
+  layout=$(awk '/XkbLayout/  {gsub(/"/,"",$3); print $3}' "$kb")
+  variant=$(awk '/XkbVariant/{gsub(/"/,"",$3); print $3}' "$kb")
+  env="$home/.config/labwc/environment"
+  mkdir -p "${env%/*}"
+  touch "$env"
+  sed -i '/^XKB_DEFAULT_/d' "$env"
+  [ -n "$layout" ]  && echo "XKB_DEFAULT_LAYOUT=$layout"   >> "$env"
+  [ -n "$variant" ] && echo "XKB_DEFAULT_VARIANT=$variant" >> "$env"
+  # Several layouts: switch with Alt+Shift
+  case $layout in *,*) echo "XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle" >> "$env" ;; esac
+  chown -R "$user:" "$home/.config"
+fi
+
+# bcachefs root: GRUB can't identify bcachefs, so grub-mkconfig would use root=/dev/sdXN.
+# Pin the root by UUID instead (the last root= on the kernel command line wins).
+if [ "$(findmnt -no FSTYPE /)" = bcachefs ]; then
+  uuid=$(blkid -s UUID -o value "$(findmnt -no SOURCE / | cut -d: -f1)")
+  if [ -n "$uuid" ]; then
+    sed -i "s|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX=\"root=UUID=$uuid rootfstype=bcachefs\"|" /etc/default/grub
+    grep -q '^GRUB_CMDLINE_LINUX=' /etc/default/grub || echo "GRUB_CMDLINE_LINUX=\"root=UUID=$uuid rootfstype=bcachefs\"" >> /etc/default/grub
+    grub-mkconfig -o /boot/grub/grub.cfg
+  fi
+fi
+# No Btrfs root -> no snapshot boot entries
+[ "$(findmnt -no FSTYPE /)" = btrfs ] || systemctl disable grub-btrfsd.service 2>/dev/null
+
+rm -f /usr/local/bin/gorstak-install-target /usr/local/bin/gorstak-install-finish /usr/local/bin/gorstak-install-hardware /usr/local/bin/gorstak-transfer-software
+exit 0

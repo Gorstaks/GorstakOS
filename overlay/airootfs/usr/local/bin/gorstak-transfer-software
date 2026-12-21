@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Run outside the target chroot after user creation.
+set -euo pipefail
+export LC_ALL=C
+check_only=false
+if [[ ${1:-} == --check ]]; then
+  check_only=true
+else
+  root=$(realpath -e -- "${1:?target root required}")
+  [[ $root != / && -x $root/usr/bin/pacman ]] && mountpoint -q "$root" ||
+    { echo "Invalid target root" >&2; exit 1; }
+fi
+baseline=/run/gorstak-live
+[[ -f $baseline/ready ]] || { echo "Live software baseline is unavailable" >&2; exit 1; }
+work=$(mktemp -d)
+stage=
+trap 'rm -rf -- "$work"; if [[ -n $stage ]]; then rm -rf -- "$stage"; fi' EXIT
+
+pacman -Qqe | sort -u > "$work/explicit"
+pacman -Qq | sort -u > "$work/all"
+if ! pacman -Qmq > "$work/foreign-raw"; then
+  [[ ! -s $work/foreign-raw ]] || { echo "Cannot query foreign packages" >&2; exit 1; }
+fi
+sort -u "$work/foreign-raw" > "$work/foreign"
+comm -13 "$baseline/explicit" "$work/explicit" > "$work/added"
+comm -13 "$baseline/all" "$work/all" > "$work/new"
+mapfile -t repo < <(comm -23 "$work/added" "$work/foreign")
+mapfile -t foreign < <(comm -12 "$work/new" "$work/foreign")
+
+archives=()
+if (( ${#foreign[@]} )); then
+  # Pamac's KeepBuiltPkgs retains AUR archives. Match the installed version.
+  dirs=()
+  for dir in /var/cache/pacman/pkg /var/cache/pamac /var/tmp /tmp/pamac /home/live/.cache; do
+    [[ ! -d $dir ]] || dirs+=("$dir")
+  done
+  for pkg in "${foreign[@]}"; do
+    installed=$(pacman -Q -- "$pkg")
+    found=false
+    while IFS= read -r -d '' archive; do
+      [[ $(pacman -Qp -- "$archive" 2>/dev/null || true) == "$installed" ]] || continue
+      archives+=("$archive")
+      found=true
+      break
+    done < <(find "${dirs[@]}" -maxdepth 7 -type f -name "$pkg-*.pkg.tar.*" ! -name '*.sig' -print0 2>/dev/null)
+    if [[ $found != true ]]; then
+      echo "Cannot transfer $installed: its package archive is missing. Rebuild it in Add/Remove Software with Keep Built Packages enabled." >&2
+      exit 1
+    fi
+  done
+fi
+[[ $check_only != true ]] || exit 0
+
+if (( ${#repo[@]} )); then
+  arch-chroot "$root" pacman -S --needed --noconfirm -- "${repo[@]}"
+fi
+
+if (( ${#archives[@]} )); then
+  stage=$(mktemp -d "$root/var/tmp/gorstak-packages.XXXXXXXX")
+  for archive in "${archives[@]}"; do cp -- "$archive" "$stage/"; done
+  relative=${stage#"$root"}
+  packages=()
+  for archive in "$stage"/*; do packages+=("$relative/${archive##*/}"); done
+  arch-chroot "$root" pacman -U --noconfirm -- "${packages[@]}"
+fi
+
+# Flatpak applications are installed again from their original remotes.
+command -v flatpak >/dev/null || exit 0
+target_user=$(awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// {print $1; exit}' "$root/etc/passwd")
+transfer_flatpak() {
+  local scope=$1 ref origin url existing userhome
+  local -a live=(flatpak) target=(arch-chroot "$root")
+  if [[ $scope == user ]]; then
+    [[ -n $target_user ]] || { echo "No target user for Flatpak transfer" >&2; return 1; }
+    live=(runuser -u live -- env HOME=/home/live flatpak)
+    userhome=$(awk -F: -v u="$target_user" '$1 == u {print $6}' "$root/etc/passwd")
+    target+=(runuser -u "$target_user" -- env "HOME=$userhome" flatpak)
+  else
+    target+=(flatpak)
+  fi
+  "${live[@]}" list "--$scope" --app --columns=ref,origin > "$work/flatpaks"
+  "${live[@]}" remotes "--$scope" --columns=name,url > "$work/remotes"
+  while IFS=$'\t' read -r ref origin; do
+    [[ -n $ref && -n $origin ]] || continue
+    if [[ -f $baseline/flatpak-$scope ]] && grep -Fxq -- "$ref" "$baseline/flatpak-$scope"; then continue; fi
+    url=$(awk -F '\t' -v n="$origin" '$1 == n {print $2; exit}' "$work/remotes")
+    [[ -n $url ]] || { echo "Missing Flatpak remote for $ref" >&2; return 1; }
+    existing=$("${target[@]}" remotes "--$scope" --columns=name,url | awk -F '\t' -v n="$origin" '$1 == n {print $2; exit}')
+    [[ -z $existing || $existing == "$url" ]] || { echo "Conflicting Flatpak remote: $origin" >&2; return 1; }
+    "${target[@]}" remote-add "--$scope" --if-not-exists -- "$origin" "$url"
+    "${target[@]}" install "--$scope" --noninteractive --assumeyes -- "$origin" "$ref"
+  done < "$work/flatpaks"
+}
+transfer_flatpak system
+transfer_flatpak user

@@ -1,0 +1,31 @@
+#!/bin/bash
+# Run inside the freshly downloaded target system by Calamares.
+set -euo pipefail
+echo "[gorstak-install] Configuring the network-installed system"
+passwd -l root
+# bcachefs-dkms is part of every installation (the boot image includes the
+# bcachefs hook). Make sure DKMS built it for both kernels.
+for directory in /usr/lib/modules/*; do
+  [[ -f $directory/pkgbase ]] || continue
+  case $(cat "$directory/pkgbase") in
+    linux-cachyos|linux-cachyos-lts)
+      kver=${directory##*/}
+      if [[ -z $(find "$directory" -name 'bcachefs.ko*' -print -quit) ]]; then
+        echo "[gorstak-install] Building bcachefs for $kver"
+        dkms autoinstall -k "$kver"
+      fi
+      modinfo -k "$kver" bcachefs >/dev/null ||
+        { echo "bcachefs module missing for $kver" >&2; exit 1; }
+      ;;
+  esac
+done
+if [[ -f /etc/pamac.conf ]]; then
+  sed -i -e 's/^#EnableAUR/EnableAUR/' -e 's/^#EnableFlatpak/EnableFlatpak/' /etc/pamac.conf
+fi
+if [[ $(findmnt -no FSTYPE /) == btrfs ]]; then
+  if snapper --no-dbus -c root create-config /; then
+    sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
+      -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
+      -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' /etc/snapper/configs/root
+  fi
+fi

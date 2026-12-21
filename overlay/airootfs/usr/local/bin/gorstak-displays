@@ -1,0 +1,19 @@
+#!/bin/sh
+# Display settings for multiple monitors (resolution, refresh rate, position, scale, rotation).
+# Opens wdisplays; when its window is closed the current layout is saved and
+# re-applied at every login by ~/.config/labwc/autostart.
+wdisplays
+
+out="$HOME/.config/gorstak/displays.sh"
+mkdir -p "${out%/*}"
+wlr-randr --json 2>/dev/null | jq -r '
+  .[] |
+  if .enabled then
+    (first(.modes[] | select(.current)) // null) as $m |
+    "wlr-randr --output \"\(.name)\" --on"
+    + (if $m then " --mode \($m.width)x\($m.height)@\($m.refresh)Hz" else "" end)
+    + " --pos \(.position.x),\(.position.y) --transform \(.transform) --scale \(.scale) || true"
+  else
+    "wlr-randr --output \"\(.name)\" --off || true"
+  end' > "$out.tmp" && [ -s "$out.tmp" ] && mv "$out.tmp" "$out"
+rm -f "$out.tmp"

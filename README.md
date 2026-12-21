@@ -1,103 +1,142 @@
 # GorstakOS
 
-An Arch-based rolling desktop with CachyOS kernels, a lightweight labwc session,
-Firefox, Add/Remove Software and a Calamares network installer.
+A bleeding-edge Arch Linux based distro in the spirit of Intel's Clear Linux, tuned for all hardware
+(Intel, AMD and NVIDIA), not only Intel. Kernels, drivers and security fixes install automatically as soon as
+they are released, and the system reboots on its own at night to apply them.
 
-**Preview 0.0.3.** Test installation and recovery in a VM and back up your data
-before installing on hardware.
+It ships only Firefox, a software manager and the tools to configure the system. Everything else is your choice:
+install whatever you want from **Add/Remove Software**.
 
-## Live session
+> **Preview 0.0.4.** Early preview. Back up your data before installing, especially next to Windows.
 
-Boot the ISO to use Firefox, install applications with **Add/Remove Software**,
-or start **Install GorstakOS**. Changes made to the live session are temporary
-and normally disappear on reboot. The writable live layer uses RAM, so large
-downloads can exhaust it. Install to disk for persistent use.
+## How it works
 
-The installer also transfers applications explicitly installed in the live
-session with Add/Remove Software. Repository packages are downloaded again.
-Pamac retains built AUR packages for transfer. If a required archive is missing,
-the installer checks for it before partitioning. Flatpak applications are
-reinstalled from their original remotes when Flatpak is available. Application
-settings and personal files are not transferred.
+The ISO is a small network installer: Calamares, Add/Remove Software, Firefox and a bare desktop. Nothing
+that can be downloaded later is on it. During installation GorstakOS downloads the newest packages, built for
+your exact CPU, and the drivers and firmware for your hardware. You never install an outdated snapshot, and
+there is no update marathon after the first boot.
 
-Labwc is the only desktop session. Xwayland supports older X11 applications
-inside the Wayland desktop.
+Software you install in the live session with Add/Remove Software is installed on the disk too.
 
-For bcachefs installation, choose **Install GorstakOS with bcachefs**.
-This downloads kernel headers, the bcachefs driver and tools on demand.
-The preparation may update live-session packages. It stops if matching kernel
-headers are unavailable. The standard installer needs no live DKMS driver.
+## What's in the installed system
 
-## Network installation
+**Speed**
+- `linux-cachyos` kernel (newest stable, BORE/EEVDF, LTO, sched_ext) with the `scx` CPU schedulers.
+  `linux-cachyos-lts` is in the boot menu as a fallback.
+- Packages built for your CPU: the installer detects x86-64-v3, x86-64-v4 or AMD Zen 4/5 and installs from
+  CachyOS's optimized repositories from the first package on.
+- CachyOS system tuning, ananicy-cpp, gamemode, power-profiles-daemon, irqbalance, thermald (Intel only).
+- Compressed RAM swap (zram). labwc Wayland desktop with Xwayland for X11 apps.
 
-Connect to the internet before starting Calamares. The installer downloads the
-target system from Arch, CachyOS and Chaotic-AUR repositories. It does not copy
-the live desktop onto the disk. Live application selections are transferred
-separately. In **Optional software**, select any of VLC,
-GIMP, Chromium, LibreOffice, OBS Studio, Ollama or llama.cpp. All are unchecked
-by default. Optional Ollama GPU packages can be large and require compatible
-hardware and drivers. AI model files are downloaded separately.
+**Always up to date**
+- Arch Linux (rolling) with the [CachyOS](https://cachyos.org/) and [Chaotic-AUR](https://aur.chaotic.cx/) repos.
+- Updates install every 10 minutes, after a snapshot of the system.
+- When an update needs a reboot (kernel, drivers, firmware, systemd, glibc, OpenSSL), the system reboots at 04:00
+  with a 5-minute warning. It refuses to reboot if the bcachefs driver didn't build for the new kernel.
+- Firmware updates (UEFI/BIOS, SSD, Thunderbolt, peripherals) install automatically via fwupd, except on battery.
 
-The base installation includes the desktop, Firefox, Pamac and system tools.
-The installed system also includes the LTS kernel as a fallback. Network
-availability and current repository packages are required throughout installation.
+**Filesystem**
+- **bcachefs** root by default (checksums, compression, copy-on-write). A read-only snapshot is taken before
+  every update; the last 10 are kept in `/.snapshots`.
+- Btrfs, ext4 and XFS can be picked in the installer. On Btrfs, snapper takes the snapshots and GRUB can boot
+  into them.
 
-The live image includes system and network firmware, Mesa and generic graphics
-support. During installation, hardware detection selects GPU firmware and
-configures the appropriate Intel, AMD or NVIDIA drivers with chwd. Intel's
-firmware package also contains non-graphics firmware and is included live.
-Some GPUs require vendor firmware even for native display output.
+**Hardware**
+- The installer detects the GPU and downloads only the firmware and drivers it needs.
+- Intel and AMD GPUs: latest Mesa (OpenGL, Vulkan, VA-API).
+- NVIDIA: `chwd` installs `nvidia-open` (RTX 20/GTX 16 and newer) or the matching legacy driver.
+- Firefox with hardware video decoding on.
 
-## Updates and recovery
+**Desktop**
+- Taskbar with a start menu, open windows, tray (network, Bluetooth), volume, battery and clock.
+- **Add/Remove Software** (Pamac): Arch, CachyOS and Chaotic-AUR packages, the AUR and Flatpak.
+- Displays, Sound, Network and Bluetooth settings in the start menu.
+- Screenshots, screen lock, notifications, volume/brightness/media keys.
 
-- The installed system checks for updates periodically. Automatic upgrades run
-  only when no user session is open and a root snapshot can be created.
-- Open Add/Remove Software to manage packages, or run `sudo gorstak-update`
-  for a full upgrade with recovery checks.
-- The updater saves package inventories and a copy of `/boot` under
-  `/var/lib/gorstak/recovery/` when it can create a root snapshot. The EFI
-  partition is excluded. Review and remove old recovery directories as needed.
-- Automatic downgrade is limited to complete, application-only Chromium/Pamac
-  upgrades with exact old packages in the local cache. It checks executable
-  library resolution. It cannot detect every GUI or extension crash.
-- System-wide failures, incomplete transactions, missing cached packages and
-  boot failures require manual recovery. Snapshots are not a complete backup,
-  and there is no automatic root or firmware rollback.
-- The system no longer schedules automatic reboots. Firmware updates remain
-  separately automated through fwupd and may require a reboot. Firmware flashing
-  cannot be rolled back by filesystem snapshots.
+**Security**
+- Firewall (ufw) blocks incoming connections. No SSH server running.
+- AppArmor, Landlock, Yama and lockdown security modules; kernel and network sysctl hardening.
+- Root login is locked; your user gets admin rights through `sudo`.
+- `arch-audit` for known CVEs, `sbctl` for Secure Boot with your own keys.
 
-Run `gorstak-doctor` in a terminal to collect read-only diagnostics. Review
-its output before sharing. For a Chromium crash, try a separate temporary
-profile with `chromium --user-data-dir="$(mktemp -d)" --disable-extensions`.
-This leaves the existing profile untouched.
+## Boot support
 
-Existing 0.0.1 installations do not automatically receive these ISO overlay
-changes. See [project notes](docs/PROJECT.md) for safe migration and recovery
-limitations.
+| Mode | Supported |
+|---|---|
+| Legacy BIOS / MBR | Yes |
+| UEFI 64-bit | Yes |
+| Secure Boot | No (turn it off to boot the ISO) |
 
-## Build
+## Download and try
 
-On Windows, run `build.ps1` with Docker Desktop using its Linux backend.
-On Linux, build in a privileged Arch Linux container:
+Get the ISO from [Releases](https://github.com/Gorstaks/GorstakOS/releases) and check it against the
+`.sha256` file. Write it to a USB stick (Rufus in DD mode, `dd`, or copy it to a Ventoy stick) or boot it in
+a VM. The live session logs in automatically as user `live`.
+
+Installing needs an internet connection. Ethernet works out of the box; pick a Wi-Fi network from the tray icon.
+
+## Installing
+
+Click **Install GorstakOS** on the taskbar. The installer offers:
+- **Erase disk**: GorstakOS only.
+- **Install alongside**: next to Windows. Drag the slider to choose how much space GorstakOS gets.
+  A boot menu then lets you pick GorstakOS or Windows at every start.
+- **Manual partitioning**, and optional disk encryption.
+
+Disk layout: EFI partition (UEFI only, the Windows one is reused when installing alongside), a 2 GiB ext4
+`/boot` (the boot loader can't read bcachefs), and the root filesystem in the rest. At least 20 GB is needed.
+
+Before installing next to Windows:
+1. Back up your files.
+2. In Windows, turn off **BitLocker / Device encryption** for drive C:. Encrypted drives can't be shrunk, and
+   **Install alongside** won't appear.
+3. Turn off **Fast Startup** (Control Panel > Power Options > Choose what the power buttons do), then shut
+   down Windows fully.
+4. Turn off **Secure Boot** in the firmware settings.
+
+The live session hides the internal drives from the file manager, so the Windows partition stays unmounted
+and can be resized.
+
+Windows keeps the hardware clock in local time and Linux in UTC, so Windows may show a wrong time after using
+GorstakOS. Fix it once in Windows (admin terminal):
+`reg add "HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f`
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| Windows key, Super+D | Start menu |
+| Alt+F2 | Run a program |
+| Super+E | Files |
+| Super+Enter, Ctrl+Alt+T | Terminal |
+| Super+L | Lock screen |
+| Ctrl+Alt+Del | Shut down / reboot / lock / log out |
+| Print | Screenshot of the whole screen |
+| Shift+Print, Super+Shift+S | Screenshot of an area |
+| Alt+F4 | Close window |
+| Super+Up / Down / Left / Right | Maximize / minimize / snap left / snap right |
+
+Screenshots go to Pictures/Screenshots and are copied to the clipboard. Right-click the desktop for a quick menu.
+
+## Building
+
+On Windows, run `build.ps1` with Docker Desktop (WSL 2 backend). On Linux:
 
 ```sh
 docker run --rm --privileged -v "$PWD:/work" archlinux:latest bash /work/build.sh
 ```
 
-The ISO is written to a timestamped directory under `out/`. The default live
-edition omits rescue tools and the second kernel. Set `GORSTAK_EDITION=full`
-inside the container to include the LTS kernel in the live image too.
+The ISO is written to a timestamped directory under `out/`. The [ISO workflow](.github/workflows/build-iso.yml)
+builds it on GitHub, boots it in QEMU and checks the installer before publishing. See
+[project notes](docs/PROJECT.md) for the design.
 
-The [ISO workflow](.github/workflows/build-iso.yml) runs when the version,
-build configuration, overlay or tests change on main. It can also be started
-manually from Actions. Manual runs publish only when requested. An existing
-release is never overwritten. The workflow boots the live system in QEMU
-before publishing and checks the login service, networking, application
-libraries and installer modules. The workflow
-reports the actual ISO size and splits downloads if the image reaches 2 GB.
-To reassemble split files, concatenate the numbered parts in order and verify
-the published SHA-256 checksum.
+## Known risks
 
-See [project notes](docs/PROJECT.md) for architecture, audit findings and test
-coverage.
+- Rolling, auto-installed updates will occasionally break things. Snapshots are the safety net; restoring from
+  a bcachefs snapshot is manual for now (copy files back from `/.snapshots`). Run `gorstak-doctor` for
+  diagnostics.
+- bcachefs is out of tree since Linux 6.18; its driver is rebuilt (DKMS) on every kernel update. The LTS kernel
+  stays in the boot menu as a fallback.
+- Automatic firmware flashing can brick a board if power is lost mid-flash.
+- CachyOS and Chaotic-AUR are community build services you trust in addition to Arch. AUR packages are
+  community-submitted build scripts; check what you install from there.

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Check in a separate pacman database. Install automatically only when no
+# interactive user session is open and a recovery snapshot can be made.
+set -euo pipefail
+install -d -m 0755 /run/gorstak
+tmp=$(mktemp /run/gorstak/check.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+rc=0
+checkupdates >"$tmp" || rc=$?
+case $rc in
+  0) chmod 0644 "$tmp"; mv -f "$tmp" /run/gorstak/updates-available ;;
+  2) rm -f /run/gorstak/updates-available; exit 0 ;;
+  *) echo "Update check failed (exit $rc)" >&2; exit "$rc" ;;
+esac
+exec /usr/local/bin/gorstak-update --automatic

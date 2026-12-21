@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run in the desktop session, where the notification bus is available.
+set -u
+state=${XDG_STATE_HOME:-$HOME/.local/state}/gorstak
+mkdir -p "$state"
+while :; do
+  if [[ -s /run/gorstak/updates-available ]]; then
+    hash=$(sha256sum /run/gorstak/updates-available | cut -d' ' -f1)
+    last=$(cat "$state/last-update-notice" 2>/dev/null || true)
+    if [[ $hash != "$last" ]] && notify-send "GorstakOS updates available" \
+      "Open Add/Remove Software, or run sudo gorstak-update in a terminal."; then
+      printf '%s\n' "$hash" > "$state/last-update-notice"
+    fi
+  else
+    rm -f "$state/last-update-notice"
+  fi
+  if [[ -e /run/gorstak/reboot-required ]]; then
+    stamp=$(stat -c %Y /run/gorstak/reboot-required 2>/dev/null || true)
+    last=$(cat "$state/last-reboot-notice" 2>/dev/null || true)
+    if [[ -n $stamp && $stamp != "$last" ]] && notify-send "GorstakOS restart required" \
+      "Restart when convenient to apply system or firmware updates."; then
+      printf '%s\n' "$stamp" > "$state/last-reboot-notice"
+    fi
+  else
+    rm -f "$state/last-reboot-notice"
+  fi
+  sleep 3600
+done

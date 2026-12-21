@@ -1,0 +1,10 @@
+#!/bin/sh
+# Start menu (nwg-menu) anchored to the bottom-left, above the taskbar.
+# A second press while it is open closes it.
+if pkill -x nwg-menu; then exit 0; fi
+exec nwg-menu -va bottom -ha left -mb 4 -ml 4 -k -isl 32 -iss 20 \
+  -fm pcmanfm-qt -term foot \
+  -cmd-lock gorstak-lock \
+  -cmd-logout "labwc --exit" \
+  -cmd-restart "systemctl reboot" \
+  -cmd-shutdown "systemctl poweroff"

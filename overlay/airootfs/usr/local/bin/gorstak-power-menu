@@ -1,0 +1,9 @@
+#!/bin/sh
+# Power menu: Waybar "Power" button and Ctrl+Alt+Del.
+choice=$(printf 'Shut down\nReboot\nLock\nLog out\n' | fuzzel --dmenu --lines 4 --width 20 --prompt 'Power: ')
+case "$choice" in
+  "Shut down") systemctl poweroff ;;
+  "Reboot")    systemctl reboot ;;
+  "Lock")      gorstak-lock ;;
+  "Log out")   labwc --exit ;;
+esac

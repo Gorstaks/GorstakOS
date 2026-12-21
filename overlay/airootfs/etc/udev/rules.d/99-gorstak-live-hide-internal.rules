@@ -1,0 +1,5 @@
+# Live session only (not copied to the installed system).
+# Keep internal disks, including Windows partitions, out of the file manager so
+# they stay unmounted. Calamares can only shrink an unmounted Windows partition.
+# USB drives and optical media remain visible.
+SUBSYSTEM=="block", ENV{ID_BUS}!="usb", ENV{ID_CDROM}!="1", ENV{UDISKS_IGNORE}="1"

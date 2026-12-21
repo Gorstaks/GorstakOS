@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+dir=/run/gorstak-live
+install -d -m 0700 "$dir"
+pacman -Qq | sort -u > "$dir/all"
+pacman -Qqe | sort -u > "$dir/explicit"
+if command -v flatpak >/dev/null; then
+  flatpak list --system --app --columns=ref | sort -u > "$dir/flatpak-system"
+  runuser -u live -- env HOME=/home/live flatpak list --user --app --columns=ref | sort -u > "$dir/flatpak-user"
+fi
+touch "$dir/ready"

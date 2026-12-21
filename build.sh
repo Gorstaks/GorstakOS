@@ -50,11 +50,24 @@ mapfile -t target_packages < <(sed -n 's/^  - //p' "$SRC/overlay/airootfs/usr/sh
 [[ ${#target_packages[@]} -gt 0 ]] || { echo "Target package list is empty"; exit 1; }
 pacman -Sp --noconfirm --print-format '%n' "${target_packages[@]}" >/dev/null
 pacman -Sp --noconfirm --print-format '%n' \
-  linux-cachyos-headers linux-cachyos-lts-headers bcachefs-dkms bcachefs-tools \
   linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia >/dev/null
-while read -r pkg; do
-  pacman -Si "$pkg" >/dev/null || { echo "Missing optional package: $pkg"; exit 1; }
-done < <(sed -n 's/^    - //p' "$SRC/overlay/airootfs/usr/share/gorstak-installer/modules/netinstall.yaml")
+# --- bcachefs driver for the live kernel ---------------------------------------
+# bcachefs is out of tree, so it is built here with DKMS and only the finished
+# module goes into the ISO. Headers, compiler and DKMS stay in the build container.
+echo "==> Building the bcachefs module for the live kernel"
+pacman -S --noconfirm --needed dkms linux-cachyos-headers bcachefs-dkms clang llvm lld
+LIVE_KVER=$(pacman -Ql linux-cachyos-headers | awk '$2 ~ "^/usr/lib/modules/[^/]+/$" {print $2; exit}')
+LIVE_KVER=${LIVE_KVER%/}; LIVE_KVER=${LIVE_KVER##*/}
+[[ -n $LIVE_KVER && -d /usr/lib/modules/$LIVE_KVER/build ]] || { echo "Kernel headers not found"; exit 1; }
+BCH_SRC=$(find /usr/src -maxdepth 1 -type d -name 'bcachefs-*' | sort -V | tail -n 1)
+BCH_VER=${BCH_SRC##*/bcachefs-}
+[[ -n $BCH_SRC && -n $BCH_VER ]] || { echo "bcachefs DKMS source not found"; exit 1; }
+if ! dkms status -m bcachefs -v "$BCH_VER" -k "$LIVE_KVER" | grep -q installed; then
+  dkms install --no-depmod -m bcachefs -v "$BCH_VER" -k "$LIVE_KVER"
+fi
+BCH_KO=$(find "/usr/lib/modules/$LIVE_KVER" -name 'bcachefs.ko*' -print -quit)
+[[ -n $BCH_KO ]] || { echo "bcachefs module was not built for $LIVE_KVER"; exit 1; }
+echo "==> bcachefs $BCH_VER built for $LIVE_KVER"
 
 echo "==> Preparing profile from releng"
 rm -rf "$PROFILE" "$WORKDIR"
@@ -109,6 +122,8 @@ grep -rl "Arch Linux" "$PROFILE/syslinux" "$PROFILE/grub" "$PROFILE/efiboot" 2>/
 
 # --- Overlay files --------------------------------------------------------
 cp -a "$SRC/overlay/airootfs/." "$PROFILE/airootfs/"
+# Prebuilt bcachefs module. The kernel package's depmod hook indexes it.
+install -Dm644 "$BCH_KO" "$PROFILE/airootfs/usr/lib/modules/$LIVE_KVER/updates/dkms/${BCH_KO##*/}"
 # Live + installed system use the same repos as the build.
 cp "$PROFILE/pacman.conf" "$PROFILE/airootfs/etc/pacman.conf"
 # --- Wallpaper and installer logo (generated, so no binary files in git) ---------
@@ -181,18 +196,8 @@ rm -f "$SYS"/multi-user.target.wants/systemd-networkd.service \
       "$SYS"/multi-user.target.wants/sshd.service \
       "$SYS"/network-online.target.wants/systemd-networkd-wait-online.service   # NetworkManager is used instead
 ln -sf /usr/lib/systemd/system/NetworkManager.service "$SYS/multi-user.target.wants/NetworkManager.service"
-ln -sf /usr/lib/systemd/system/ananicy-cpp.service    "$SYS/multi-user.target.wants/ananicy-cpp.service"
-ln -sf /usr/lib/systemd/system/scx_loader.service     "$SYS/multi-user.target.wants/scx_loader.service"
-ln -sf /usr/lib/systemd/system/power-profiles-daemon.service "$SYS/multi-user.target.wants/power-profiles-daemon.service"
-ln -sf /usr/lib/systemd/system/irqbalance.service     "$SYS/multi-user.target.wants/irqbalance.service"
-mkdir -p "$SYS/bluetooth.target.wants"
-ln -sf /usr/lib/systemd/system/bluetooth.service      "$SYS/bluetooth.target.wants/bluetooth.service"
-# Security services
-ln -sf /usr/lib/systemd/system/ufw.service            "$SYS/multi-user.target.wants/ufw.service"
-ln -sf /usr/lib/systemd/system/apparmor.service       "$SYS/multi-user.target.wants/apparmor.service"
-ln -sf /usr/lib/systemd/system/linux-modules-cleanup.service "$SYS/multi-user.target.wants/linux-modules-cleanup.service"
-mkdir -p "$SYS/timers.target.wants"
-ln -sf /usr/lib/systemd/system/fwupd-refresh.timer    "$SYS/timers.target.wants/fwupd-refresh.timer"
+# Performance tuning, firewall, AppArmor and firmware services are installed and
+# enabled on the target only (services-systemd.conf). The live ISO doesn't carry them.
 # Graphical login via greetd (live config auto-logs into the desktop)
 ln -sf /usr/lib/systemd/system/greetd.service "$SYS/display-manager.service"
 ln -sf /etc/systemd/system/gorstak-live-smoke.service "$SYS/multi-user.target.wants/gorstak-live-smoke.service"
@@ -221,7 +226,7 @@ file_permissions+=(
   ["/usr/local/bin/gorstak-install-finish"]="0:0:755"
   ["/usr/local/bin/gorstak-install-hardware"]="0:0:755"
   ["/usr/local/bin/gorstak-transfer-software"]="0:0:755"
-  ["/usr/local/bin/gorstak-live-prepare-bcachefs"]="0:0:755"
+  ["/usr/local/bin/gorstak-live-cpu-repos"]="0:0:755"
   ["/usr/local/bin/gorstak-start-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-power-menu"]="0:0:755"
   ["/usr/local/bin/gorstak-lock"]="0:0:755"
@@ -277,13 +282,21 @@ du -b --max-depth=2 "$AIR/usr" | sort -nr | sed -n '1,35p'
 echo "==> Largest individual live files (bytes)"
 find "$AIR/usr" -type f -printf '%s %p\n' | sort -nr | sed -n '1,30p'
 installed=$(arch-chroot "$AIR" pacman -Qq)
-for pkg in openbox xorg-server xorg-xinit linux-cachyos-headers bcachefs-dkms bcachefs-tools \
+for pkg in openbox xorg-server xorg-xinit linux-cachyos-headers bcachefs-dkms dkms gcc clang \
            linux-firmware-amdgpu linux-firmware-radeon linux-firmware-nvidia; do
   if grep -Fxq "$pkg" <<< "$installed"; then
     echo "==> ERROR: optional package $pkg was included in the live image"; missing=1
   fi
 done
-for module in pacstrap netinstall packages; do
+# The prebuilt bcachefs module must match the kernel that ended up in the ISO.
+if [[ ! -f $AIR/usr/lib/modules/$LIVE_KVER/pkgbase ]]; then
+  echo "==> ERROR: live kernel is not $LIVE_KVER (repository changed during the build)"; missing=1
+elif ! arch-chroot "$AIR" modinfo -k "$LIVE_KVER" -F filename bcachefs >/dev/null; then
+  echo "==> ERROR: bcachefs module is not usable by the live kernel"; missing=1
+else
+  echo "==> bcachefs module OK for $LIVE_KVER"
+fi
+for module in pacstrap partition; do
   [ -d "$AIR/usr/lib/calamares/modules/$module" ] ||
     { echo "==> ERROR: Calamares module $module is missing"; missing=1; }
 done
