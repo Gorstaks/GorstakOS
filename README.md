@@ -1,22 +1,10 @@
 # GorstakOS
 
-A bleeding-edge Arch Linux based distro in the spirit of Intel's Clear Linux, tuned for all hardware
-(Intel, AMD and NVIDIA), not only Intel. Kernels, drivers and security fixes install automatically as soon as
-they are released, and the system reboots on its own at night to apply them.
+GorstakOS is a preview Linux distribution based on Arch. The network installer downloads packages, drivers and firmware during setup. You get a desktop, Firefox and a software manager. You need a working internet connection and a separate backup of anything on the target disk.
 
-It ships only Firefox, a software manager and the tools to configure the system. Everything else is your choice:
-install whatever you want from **Add/Remove Software**.
+**This system updates itself and can reboot overnight.** An update can break a driver or prevent startup. Firmware changes carry additional risk, and snapshot recovery may require manual work. Try the ISO on a spare machine before trusting it with your only copy of anything.
 
-> **Preview 0.0.4.** Early preview. Back up your data before installing, especially next to Windows.
-
-## How it works
-
-The ISO is a small network installer: Calamares, Add/Remove Software, Firefox and a bare desktop. Nothing
-that can be downloaded later is on it. During installation GorstakOS downloads the newest packages, built for
-your exact CPU, and the drivers and firmware for your hardware. You never install an outdated snapshot, and
-there is no update marathon after the first boot.
-
-Software you install in the live session with Add/Remove Software is installed on the disk too.
+[Download and try](#download-and-try) · [Installation](#installing) · [Known risks](#known-risks) · [Build process](#building)
 
 ## What's in the installed system
 
@@ -28,7 +16,7 @@ Software you install in the live session with Add/Remove Software is installed o
 - CachyOS system tuning, ananicy-cpp, gamemode, power-profiles-daemon, irqbalance, thermald (Intel only).
 - Compressed RAM swap (zram). labwc Wayland desktop with Xwayland for X11 apps.
 
-**Always up to date**
+**Automatic updates**
 - Arch Linux (rolling) with the [CachyOS](https://cachyos.org/) and [Chaotic-AUR](https://aur.chaotic.cx/) repos.
 - Updates install every 10 minutes, after a snapshot of the system.
 - When an update needs a reboot (kernel, drivers, firmware, systemd, glibc, OpenSSL), the system reboots at 04:00
@@ -149,3 +137,9 @@ is released once: to publish again, bump `VERSION` and add a changelog section. 
 - Automatic firmware flashing can brick a board if power is lost mid-flash.
 - CachyOS and Chaotic-AUR are community build services you trust in addition to Arch. AUR packages are
   community-submitted build scripts; check what you install from there.
+
+## Legal disclaimer
+
+Installing this operating system can erase disks. Updates and firmware changes can leave hardware unable to boot. Verify the target disk and keep independent backups and recovery media before proceeding.
+
+This project is provided as is. To the extent permitted by law, the authors and contributors disclaim warranties and liability for harm arising from its use. This notice does not change any applicable license or limit rights that the law protects.
